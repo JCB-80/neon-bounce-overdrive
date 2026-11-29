@@ -94,6 +94,9 @@ export class NeonLaneRenderer {
 
   private squashAmount = 0;
   private beatEnergy = 0;
+  private prevCraftX = 0;
+  private smoothRoll = 0;
+  private thrusters: THREE.Mesh[] = [];
   private currentAccent = new THREE.Color(0x38bdf8);
   private currentSecondary = new THREE.Color(0xa855f7);
   private currentBg = new THREE.Color(0x0b0724);
@@ -397,58 +400,118 @@ export class NeonLaneRenderer {
 
   private rebuildBallVisual(target: THREE.Group, skin: SkinSpec, isMirror: boolean): void {
     while (target.children.length > 0) target.remove(target.children[0]);
-    const baseColor = isMirror ? 0x22d3ee : skin.color;
-    const emissiveColor = isMirror ? 0x06b6d4 : skin.emissive;
+    if (!isMirror) this.thrusters = [];
 
-    const coreGeo =
-      skin.style === 'prism'
-        ? new THREE.OctahedronGeometry(GAME_CONFIG.BALL_RADIUS * 1.18, 0)
-        : new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS, 28, 28);
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: baseColor,
-      emissiveIntensity: 1.85,
-      roughness: 0.08,
-      metalness: 0.4,
+    const primary = isMirror ? 0x22d3ee : skin.color;
+    const emissive = isMirror ? 0x06b6d4 : skin.emissive;
+
+    const hullMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: emissive,
+      emissiveIntensity: 0.7,
+      roughness: 0.16,
+      metalness: 0.85,
     });
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    target.add(core);
-    if (isMirror) this.mirrorBallCore = core;
-    else this.mainBallCore = core;
+    const neonMat = new THREE.MeshBasicMaterial({ color: primary });
+    const whiteHotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+    const flameMat = new THREE.MeshBasicMaterial({
+      color: 0xfde047,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+    });
 
-    // Dual spinning plasma gyro-rings for premium look
-    const ring1 = new THREE.Mesh(
-      new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.42, 0.036, 10, 32),
-      new THREE.MeshBasicMaterial({ color: 0xffffff })
-    );
-    ring1.rotation.x = Math.PI * 0.44;
-    target.add(ring1);
+    const craft = new THREE.Group();
 
-    if (skin.style === 'core' || skin.style === 'plasma') {
-      const ring2 = new THREE.Mesh(
-        new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.62, 0.024, 8, 28),
-        new THREE.MeshBasicMaterial({ color: emissiveColor })
+    if (skin.style === 'hoverboard') {
+      // Sleek Cyber Hoverboard with twin repulsor rings
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 1.35), hullMat);
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 1.42), neonMat);
+      trim.position.y = -0.02;
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), whiteHotMat);
+      core.position.set(0, 0.22, -0.05);
+      const ringF = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 8, 24), neonMat);
+      ringF.rotation.x = Math.PI * 0.5;
+      ringF.position.set(0, -0.1, -0.4);
+      const ringB = ringF.clone();
+      ringB.position.set(0, -0.1, 0.4);
+      craft.add(deck, trim, core, ringF, ringB);
+    } else if (skin.style === 'valkyrie') {
+      // Twin-Wing Mecha Valkyrie Drone
+      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), hullMat);
+      body.scale.set(0.9, 0.55, 2.2);
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.42), neonMat);
+      wingL.position.set(-0.55, 0.04, 0.12);
+      wingL.rotation.z = 0.22;
+      wingL.rotation.y = 0.3;
+      const wingR = wingL.clone();
+      wingR.position.x = 0.55;
+      wingR.rotation.z = -0.22;
+      wingR.rotation.y = -0.3;
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.03, 8, 24), whiteHotMat);
+      halo.rotation.x = Math.PI * 0.45;
+      craft.add(body, wingL, wingR, halo);
+    } else if (skin.style === 'phantom') {
+      // Crystalline Stealth Prism Phantom
+      const hull = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 4), hullMat);
+      hull.rotation.x = -Math.PI * 0.5;
+      hull.rotation.z = Math.PI * 0.25;
+      hull.scale.set(1.3, 1, 0.45);
+      const wire = new THREE.Mesh(
+        new THREE.ConeGeometry(0.54, 1.62, 4),
+        new THREE.MeshBasicMaterial({ color: primary, wireframe: true })
       );
-      ring2.rotation.y = Math.PI * 0.35;
-      ring2.rotation.x = -Math.PI * 0.3;
-      target.add(ring2);
-    } else if (skin.style === 'cat') {
-      const earGeo = new THREE.ConeGeometry(0.12, 0.28, 4);
-      const earMat = new THREE.MeshBasicMaterial({ color: 0xfbcfe8 });
-      const earL = new THREE.Mesh(earGeo, earMat);
-      const earR = new THREE.Mesh(earGeo, earMat);
-      earL.position.set(-0.19, 0.3, 0);
-      earL.rotation.z = 0.28;
-      earR.position.set(0.19, 0.3, 0);
-      earR.rotation.z = -0.28;
-      target.add(earL, earR);
-    } else if (skin.style === 'prism') {
-      const cage = new THREE.Mesh(
-        new THREE.OctahedronGeometry(GAME_CONFIG.BALL_RADIUS * 1.55, 0),
-        new THREE.MeshBasicMaterial({ color: 0xa7f3d0, wireframe: true })
-      );
-      target.add(cage);
+      wire.rotation.x = -Math.PI * 0.5;
+      wire.rotation.z = Math.PI * 0.25;
+      wire.scale.set(1.35, 1, 0.48);
+      craft.add(hull, wire);
+    } else {
+      // Default: CYBER JET X-1 Delta-Wing Starfighter!
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.35, 6), hullMat);
+      nose.rotation.x = -Math.PI * 0.5;
+      nose.scale.set(1.05, 1, 0.55);
+
+      const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), whiteHotMat);
+      canopy.scale.set(0.85, 0.55, 1.75);
+      canopy.position.set(0, 0.12, -0.05);
+
+      // Swept Delta Wings
+      const wingGeo = new THREE.BoxGeometry(1.42, 0.05, 0.52);
+      const wings = new THREE.Mesh(wingGeo, hullMat);
+      wings.position.set(0, -0.02, 0.22);
+
+      // Glowing Neon Wing Leading Edges
+      const edgeL = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.09), neonMat);
+      edgeL.position.set(-0.38, 0.01, 0.04);
+      edgeL.rotation.y = 0.42;
+      const edgeR = edgeL.clone();
+      edgeR.position.x = 0.38;
+      edgeR.rotation.y = -0.42;
+
+      // Vertical Twin Tail Fins
+      const finL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.38), neonMat);
+      finL.position.set(-0.34, 0.16, 0.42);
+      finL.rotation.z = 0.28;
+      const finR = finL.clone();
+      finR.position.x = 0.34;
+      finR.rotation.z = -0.28;
+
+      craft.add(nose, canopy, wings, edgeL, edgeR, finL, finR);
     }
+
+    // Twin Pulsing Plasma Jet Exhaust Cones (for all 4 crafts!)
+    const coneGeo = new THREE.ConeGeometry(0.11, 0.55, 10);
+    const thrL = new THREE.Mesh(coneGeo, flameMat);
+    thrL.rotation.x = Math.PI * 0.5;
+    thrL.position.set(-0.22, -0.02, 0.78);
+    const thrR = thrL.clone();
+    thrR.position.x = 0.22;
+    craft.add(thrL, thrR);
+    if (!isMirror) this.thrusters.push(thrL, thrR);
+
+    target.add(craft);
+    if (isMirror) this.mirrorBallCore = craft as unknown as THREE.Mesh;
+    else this.mainBallCore = craft as unknown as THREE.Mesh;
   }
 
   setTrackTheme(accentHex: number, secondaryHex: number, bgHex: number): void {
@@ -532,26 +595,35 @@ export class NeonLaneRenderer {
     const targetHorizon = feverActive ? new THREE.Color(0xfacc15) : this.currentSecondary;
     this.skyMat.uniforms.uHorizon.value.lerp(targetHorizon, Math.min(1, dtSec * 3.5));
 
-    // Squash & stretch recovery
-    this.squashAmount = Math.max(0, this.squashAmount - dtSec * 2.6);
-    const sx = 1 + this.squashAmount * 0.55;
-    const sy = 1 - this.squashAmount * 0.42;
+    // Aerodynamic Cyber Hover-Craft Flight Banking, Pitch & 360 Barrel Roll!
+    this.squashAmount = Math.max(0, this.squashAmount - dtSec * 3.0);
+    const activeX = ball.dualSplitOffset > 0 ? ball.dualSplitOffset : ball.x;
+    const vx = (activeX - this.prevCraftX) / Math.max(0.004, dtSec);
+    this.prevCraftX = activeX;
+    const targetRoll = Math.max(-0.68, Math.min(0.68, -vx * 0.065));
+    this.smoothRoll += (targetRoll - this.smoothRoll) * Math.min(1, dtSec * 12);
 
-    const ballY = ball.y + GAME_CONFIG.BALL_RADIUS;
+    const pitch = ball.isRailGlide ? 0.04 : (0.48 - ball.normalizedProgress) * 0.42;
+    const barrelRoll = ball.isSpringArc ? ball.normalizedProgress * Math.PI * 2 : 0;
+
+    const ballY = ball.y + GAME_CONFIG.BALL_RADIUS + 0.06;
     if (ball.dualSplitOffset > 0) {
       this.mainBallGroup.position.set(ball.dualSplitOffset, ballY, ball.z);
       this.mirrorBallGroup.visible = true;
       this.mirrorBallGroup.position.set(-ball.dualSplitOffset, ballY, ball.z);
-      this.mirrorBallGroup.scale.set(sx, sy, sx);
-      if (this.mirrorBallCore) this.mirrorBallCore.rotation.x -= dtSec * 7;
+      this.mirrorBallGroup.rotation.set(pitch, 0, -this.smoothRoll - barrelRoll);
     } else {
       this.mainBallGroup.position.set(ball.x, ballY, ball.z);
       this.mirrorBallGroup.visible = false;
     }
-    this.mainBallGroup.scale.set(sx, sy, sx);
-    if (this.mainBallCore) {
-      this.mainBallCore.rotation.x -= dtSec * 7;
-      this.mainBallCore.rotation.y += dtSec * 2.8;
+    this.mainBallGroup.rotation.set(pitch, 0, this.smoothRoll + barrelRoll);
+    const boostScale = 1 + this.squashAmount * 0.16;
+    this.mainBallGroup.scale.set(boostScale, 1 / boostScale, boostScale);
+
+    // Pulse twin jet exhaust flames to the beat!
+    const flameStretch = 0.85 + Math.sin(nowSec * 42) * 0.22 + this.beatEnergy * 0.9 + (feverActive ? 0.6 : 0);
+    for (const thr of this.thrusters) {
+      thr.scale.set(1, flameStretch, 1);
     }
 
     this.ballHalo.position.copy(this.mainBallGroup.position);

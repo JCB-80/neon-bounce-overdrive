@@ -18,20 +18,45 @@ export class StageTourMode {
     return BUILTIN_TRACKS;
   }
 
-  loadBuiltinStage(ctx: AudioContext, trackId: string): LoadedStage {
+  async loadBuiltinStage(ctx: AudioContext, trackId: string): Promise<LoadedStage> {
     const track = BUILTIN_TRACKS.find((t) => t.id === trackId) || BUILTIN_TRACKS[0];
     let buffer = this.bufferCache.get(track.id);
+    let usedRealAudio = false;
+
+    if (!buffer && track.audioUrl) {
+      try {
+        const resp = await fetch(track.audioUrl);
+        if (resp.ok) {
+          const arrBuf = await resp.arrayBuffer();
+          buffer = await ctx.decodeAudioData(arrBuf);
+          this.bufferCache.set(track.id, buffer);
+          usedRealAudio = true;
+        }
+      } catch {
+        // Fallback to procedural synthesizer if offline audio missing
+      }
+    } else if (buffer && track.audioUrl) {
+      usedRealAudio = true;
+    }
+
     if (!buffer) {
       buffer = this.generator.synthesizeOriginalTrack(ctx, track);
       this.bufferCache.set(track.id, buffer);
     }
-    const nodes = this.generator.generateProceduralChart(
-      track.bpm,
-      track.durationSec,
-      track.seed,
-      track.difficulty
-    );
-    return { track, buffer, nodes, isCustomMp3: false };
+
+    const effectiveTrack: TrackSpec = usedRealAudio
+      ? { ...track, durationSec: buffer.duration }
+      : track;
+
+    const nodes = usedRealAudio
+      ? this.generator.generateFromAudioBuffer(buffer, track.difficulty)
+      : this.generator.generateProceduralChart(
+          track.bpm,
+          track.durationSec,
+          track.seed,
+          track.difficulty
+        );
+    return { track: effectiveTrack, buffer, nodes, isCustomMp3: false };
   }
 
   async loadCustomAudioFile(

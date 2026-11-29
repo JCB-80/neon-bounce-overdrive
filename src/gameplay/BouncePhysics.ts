@@ -19,6 +19,8 @@ export interface BallTransform {
   z: number;
   normalizedProgress: number;
   dualSplitOffset: number;
+  isSpringArc?: boolean;
+  isRailGlide?: boolean;
 }
 
 /**
@@ -60,5 +62,7 @@ export function computeDeterministicBounce(
     z,
     normalizedProgress: u,
     dualSplitOffset,
+    isSpringArc: prevNode.isSpring,
+    isRailGlide: prevNode.isRail && nextNode.isRail,
   };
 }

@@ -348,7 +348,7 @@ export class MobileHudOverlay {
 
       <div>
         <div class="nb-cta-row">
-          <button class="nb-btn nb-sec-btn" id="nb-skin-btn">🎨 스킨 상점</button>
+          <button class="nb-btn nb-sec-btn" id="nb-skin-btn">🚀 기체 격납고</button>
           <button class="nb-btn nb-play-btn" id="nb-play-btn">▶ PLAY START</button>
         </div>
         <button class="nb-btn nb-reward-strip" id="nb-reward-btn">🎁 선택형 무료 젬 +50 받기 (강제 전면광고 0%)</button>
@@ -410,7 +410,7 @@ export class MobileHudOverlay {
     this.modalEl.innerHTML = `
       <div class="nb-glass nb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3>🎨 볼 스킨 상점</h3>
+          <h3>🚀 사이버 기체 격납고</h3>
           <span class="nb-pill">💎 ${save.gems}</span>
         </div>
         <div class="nb-skin-grid">

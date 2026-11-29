@@ -112,9 +112,9 @@ class NeonBounceApp {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private startBuiltinRun(trackId: string, mode: GameModeId): void {
+  private async startBuiltinRun(trackId: string, mode: GameModeId): Promise<void> {
     const ctx = this.clock.ensureContext();
-    const stage = this.stageTour.loadBuiltinStage(ctx, trackId);
+    const stage = await this.stageTour.loadBuiltinStage(ctx, trackId);
     this.beginStage(stage, mode);
   }
 

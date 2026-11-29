@@ -19,6 +19,7 @@ export interface TrackSpec {
   readonly secondaryHex: number;
   readonly bgHex: number;
   readonly seed: number;
+  readonly audioUrl?: string;
 }
 
 export interface SkinSpec {
@@ -27,7 +28,7 @@ export interface SkinSpec {
   readonly color: number;
   readonly emissive: number;
   readonly priceGems: number;
-  readonly style: 'core' | 'cat' | 'plasma' | 'prism';
+  readonly style: 'jet' | 'hoverboard' | 'valkyrie' | 'phantom';
 }
 
 export const GAME_CONFIG = {
@@ -59,7 +60,7 @@ export const BUILTIN_TRACKS: readonly TrackSpec[] = [
   {
     id: 'neon_pulse',
     title: 'NEON PULSE',
-    artist: 'RADAM SYNTH',
+    artist: 'GOOGLE MUSICFX · SYNTHWAVE',
     genre: 'EDM · Synthwave',
     bpm: 124,
     durationSec: 52,
@@ -68,11 +69,12 @@ export const BUILTIN_TRACKS: readonly TrackSpec[] = [
     secondaryHex: 0xa855f7,
     bgHex: 0x070a1c,
     seed: 101,
+    audioUrl: './music/neon_pulse.mp3',
   },
   {
     id: 'seoul_drift',
     title: 'SEOUL PHONK DRIFT',
-    artist: 'RADAM BASS',
+    artist: 'GOOGLE MUSICFX · PHONK',
     genre: 'Phonk · Hyper-Trap',
     bpm: 136,
     durationSec: 56,
@@ -81,11 +83,12 @@ export const BUILTIN_TRACKS: readonly TrackSpec[] = [
     secondaryHex: 0xf59e0b,
     bgHex: 0x160712,
     seed: 202,
+    audioUrl: './music/seoul_drift.mp3',
   },
   {
     id: 'starlight_pop',
     title: 'STARLIGHT K-DRIVE',
-    artist: 'RADAM POP',
+    artist: 'GOOGLE MUSICFX · K-POP',
     genre: 'K-Pop · Future Bass',
     bpm: 130,
     durationSec: 54,
@@ -94,11 +97,12 @@ export const BUILTIN_TRACKS: readonly TrackSpec[] = [
     secondaryHex: 0x22d3ee,
     bgHex: 0x0f0720,
     seed: 303,
+    audioUrl: './music/starlight_pop.mp3',
   },
   {
     id: 'overdrive_zero',
     title: 'BEAT OVERDRIVE 150',
-    artist: 'RADAM CORE',
+    artist: 'GOOGLE MUSICFX · HARDSTYLE',
     genre: 'Hardstyle · Cyber EDM',
     bpm: 148,
     durationSec: 60,
@@ -107,11 +111,12 @@ export const BUILTIN_TRACKS: readonly TrackSpec[] = [
     secondaryHex: 0xfacc15,
     bgHex: 0x041410,
     seed: 404,
+    audioUrl: './music/neon_pulse.mp3',
   },
   {
     id: 'midnight_velvet',
     title: 'MIDNIGHT VELVET',
-    artist: 'RADAM GROOVE',
+    artist: 'GOOGLE MUSICFX · HOUSE',
     genre: 'Electro House',
     bpm: 128,
     durationSec: 52,
@@ -120,12 +125,13 @@ export const BUILTIN_TRACKS: readonly TrackSpec[] = [
     secondaryHex: 0x34d399,
     bgHex: 0x08081e,
     seed: 505,
+    audioUrl: './music/starlight_pop.mp3',
   },
 ];
 
 export const BALL_SKINS: readonly SkinSpec[] = [
-  { id: 'cyber_core', name: '사이버 코어', color: 0x38bdf8, emissive: 0x0284c7, priceGems: 0, style: 'core' },
-  { id: 'neon_cat', name: '네온 캣', color: 0xf472b6, emissive: 0xdb2777, priceGems: 80, style: 'cat' },
-  { id: 'plasma_sphere', name: '플라즈마 스피어', color: 0xfbbf24, emissive: 0xd97706, priceGems: 150, style: 'plasma' },
-  { id: 'prism_nova', name: '프리즘 노바', color: 0x34d399, emissive: 0x059669, priceGems: 220, style: 'prism' },
+  { id: 'cyber_core', name: '사이버 제트 X-1', color: 0x38bdf8, emissive: 0x0284c7, priceGems: 0, style: 'jet' },
+  { id: 'neon_cat', name: '네온 호버보드', color: 0xf472b6, emissive: 0xdb2777, priceGems: 80, style: 'hoverboard' },
+  { id: 'plasma_sphere', name: '메카 발키리', color: 0xfbbf24, emissive: 0xd97706, priceGems: 150, style: 'valkyrie' },
+  { id: 'prism_nova', name: '프리즘 팬텀', color: 0x34d399, emissive: 0x059669, priceGems: 220, style: 'phantom' },
 ];
