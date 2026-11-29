@@ -78,21 +78,26 @@ export class FftBeatGenerator {
       const forceBeat = tSec - lastTime >= Math.max(0.65, minInterval * 2.4);
 
       if ((isPeak && onset > 1.38) || forceBeat) {
+        const idx = nodes.length;
         const midDelta = Math.abs(midE[f] - midE[f - 2]) / (midE[f - 2] + 1e-5);
         const isDrop = rmsArr[f] > meanRms * 1.45 || hiE[f] > lowE[f] * 0.9;
 
-        // Mid-band drives lateral lane swing
-        const swing = Math.min(2.1, 0.75 + Math.min(1.4, midDelta * 0.35));
-        if (Math.abs(curX + dir * swing) > GAME_CONFIG.LANE_HALF_WIDTH - 0.85) dir *= -1;
-        curX = Math.max(
-          -GAME_CONFIG.LANE_HALF_WIDTH + 0.85,
-          Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.85, curX + dir * swing)
-        );
-        if (midDelta > 1.1) dir *= -1;
+        // Safe 3-beat centered intro runway so players never miss immediately after tapping PLAY
+        if (idx <= 3) {
+          curX = 0;
+        } else {
+          // Mid-band drives lateral lane swing
+          const swing = Math.min(2.1, 0.75 + Math.min(1.4, midDelta * 0.35));
+          if (Math.abs(curX + dir * swing) > GAME_CONFIG.LANE_HALF_WIDTH - 0.85) dir *= -1;
+          curX = Math.max(
+            -GAME_CONFIG.LANE_HALF_WIDTH + 0.85,
+            Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.85, curX + dir * swing)
+          );
+          if (midDelta > 1.1) dir *= -1;
+        }
 
         let type: TileGimmickType = 'BEAT_PAD';
         let glitchX: number | null = null;
-        const idx = nodes.length;
 
         if (splitCountdown > 0) {
           type = 'MIRROR_SPLIT';
@@ -143,8 +148,13 @@ export class FftBeatGenerator {
     while (t < durationSec - 1.2) {
       const idx = nodes.length;
       const inDrop = (t > durationSec * 0.28 && t < durationSec * 0.58) || t > durationSec * 0.72;
-      const swing = (inDrop ? 1.9 : 1.25) * (rnd() > 0.5 ? 1 : -1);
-      curX = Math.max(-2.35, Math.min(2.35, curX * 0.45 + swing));
+      if (idx <= 3) {
+        // Safe 3-beat centered intro runway
+        curX = 0;
+      } else {
+        const swing = (inDrop ? 1.85 : 1.15) * (rnd() > 0.5 ? 1 : -1);
+        curX = Math.max(-2.35, Math.min(2.35, curX * 0.45 + swing));
+      }
 
       let type: TileGimmickType = 'BEAT_PAD';
       let glitchX: number | null = null;
