@@ -106,8 +106,8 @@ export class MobileHudOverlay {
       .nb-fever-label { font-size: 10px; font-weight: 900; color: #38bdf8; text-align: right; margin-bottom: 4px; }
       .nb-fever-bar { height: 8px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.45); overflow: hidden; }
       .nb-fever-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); }
-      .nb-judge { align-self: center; font-size: 26px; font-weight: 900; letter-spacing: 1px; opacity: 0; transform: scale(0.8); transition: transform .1s, opacity .15s; text-shadow: 0 4px 20px rgba(0,0,0,0.8); }
-      .nb-judge.show { opacity: 1; transform: scale(1.06); }
+      .nb-judge { align-self: center; font-size: 30px; font-weight: 900; letter-spacing: 2px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
+      .nb-judge.show { opacity: 1; transform: scale(1.12) translateY(0); }
       .nb-mode-pills { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
       .nb-ghost-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(168,85,247,0.28); border: 1px solid rgba(192,132,252,0.55); color: #f3e8ff; }
       .nb-speed-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(250,204,21,0.22); border: 1px solid rgba(250,204,21,0.6); color: #fef08a; }

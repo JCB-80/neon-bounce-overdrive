@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BALL_SKINS, GAME_CONFIG, type SkinSpec } from '../config/gameConfig';
 import type { BallTransform } from '../gameplay/BouncePhysics';
 import type { JudgeGrade } from '../gameplay/LandingJudge';
@@ -13,41 +16,94 @@ interface Particle {
   maxLife: number;
 }
 
+interface EqualizerTower {
+  mesh: THREE.Mesh;
+  baseH: number;
+  phase: number;
+  side: number;
+}
+
+function createGlowSpriteTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.3, 'rgba(125,211,252,0.85)');
+  grad.addColorStop(0.65, 'rgba(168,85,247,0.28)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  return new THREE.CanvasTexture(c);
+}
+
+function createBuildingTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#090b1d';
+  g.fillRect(0, 0, 128, 256);
+
+  for (let y = 10; y < 246; y += 16) {
+    for (let x = 10; x < 118; x += 22) {
+      if ((x * 7 + y * 13) % 5 !== 0) {
+        g.fillStyle = (x + y) % 3 === 0 ? '#38bdf8' : '#f472b6';
+        g.fillRect(x, y, 14, 8);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
 export class NeonLaneRenderer {
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
   readonly cameraController: CameraController;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
+  private readonly bloomPass: UnrealBloomPass;
 
-  private readonly ambientLight: THREE.AmbientLight;
-  private readonly dirLight: THREE.DirectionalLight;
   private readonly ballLight: THREE.PointLight;
+  private readonly skyMat: THREE.ShaderMaterial;
+  private readonly sunMesh: THREE.Mesh;
+  private readonly sunMat: THREE.ShaderMaterial;
+  private readonly floorMat: THREE.ShaderMaterial;
+  private readonly floorMesh: THREE.Mesh;
+  private readonly starField: THREE.Points;
 
   private readonly mainBallGroup = new THREE.Group();
   private readonly mirrorBallGroup = new THREE.Group();
   private readonly ghostBallGroup = new THREE.Group();
+  private readonly ballHalo: THREE.Sprite;
   private mainBallCore!: THREE.Mesh;
   private mirrorBallCore!: THREE.Mesh;
 
   private readonly arches: THREE.Mesh[] = [];
+  private readonly towers: EqualizerTower[] = [];
   private readonly leftRail: THREE.Mesh;
   private readonly rightRail: THREE.Mesh;
-  private readonly floorGrid: THREE.GridHelper;
 
   private readonly trailMeshes: THREE.Mesh[] = [];
   private readonly trailPositions: THREE.Vector3[] = [];
   private readonly particles: Particle[] = [];
 
   private squashAmount = 0;
-  private currentAccent = 0x38bdf8;
-  private currentBg = 0x070a1c;
+  private beatEnergy = 0;
+  private currentAccent = new THREE.Color(0x38bdf8);
+  private currentSecondary = new THREE.Color(0xa855f7);
+  private currentBg = new THREE.Color(0x0b0724);
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(this.currentBg);
-    this.scene.fog = new THREE.FogExp2(this.currentBg, 0.022);
+    this.scene.background = this.currentBg.clone();
+    this.scene.fog = new THREE.FogExp2(0x0b0724, 0.0145);
 
-    this.camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.1, 160);
+    this.camera = new THREE.PerspectiveCamera(58, 9 / 16, 0.1, 220);
     this.cameraController = new CameraController(this.camera);
 
     this.renderer = new THREE.WebGLRenderer({
@@ -59,73 +115,248 @@ export class NeonLaneRenderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.25;
 
-    this.ambientLight = new THREE.AmbientLight(0xdbeafe, 0.9);
-    this.scene.add(this.ambientLight);
+    // HDR Bloom Post-Processing Pipeline!
+    this.composer = new EffectComposer(this.renderer);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(540, 960), 0.95, 0.55, 0.25);
+    this.composer.addPass(this.bloomPass);
 
-    this.dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
-    this.dirLight.position.set(4, 12, 8);
-    this.scene.add(this.dirLight);
+    // Rich Lighting
+    this.scene.add(new THREE.AmbientLight(0xdbeafe, 0.85));
+    const dirLight = new THREE.DirectionalLight(0xf0abfc, 1.4);
+    dirLight.position.set(5, 14, 10);
+    this.scene.add(dirLight);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.1);
+    rimLight.position.set(-6, 8, -12);
+    this.scene.add(rimLight);
 
-    this.ballLight = new THREE.PointLight(0x38bdf8, 3.2, 16);
+    this.ballLight = new THREE.PointLight(0x38bdf8, 4.5, 18);
     this.scene.add(this.ballLight);
 
-    // Infinite neon corridor floor grid
-    this.floorGrid = new THREE.GridHelper(180, 48, 0x38bdf8, 0x1e293b);
-    this.floorGrid.position.y = -1.6;
-    this.scene.add(this.floorGrid);
+    // 1. Synthwave Aurora Sky Dome (GLSL Shader)
+    this.skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uTop: { value: new THREE.Color(0x050314) },
+        uMid: { value: new THREE.Color(0x1e1048) },
+        uHorizon: { value: new THREE.Color(0xec4899) },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vPos;
+        void main() {
+          vPos = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uMid;
+        uniform vec3 uHorizon;
+        uniform float uTime;
+        varying vec3 vPos;
+        void main() {
+          vec3 n = normalize(vPos);
+          float h = clamp(n.y * 1.45 + 0.12, 0.0, 1.0);
+          vec3 col = mix(uHorizon, uMid, smoothstep(0.0, 0.35, h));
+          col = mix(col, uTop, smoothstep(0.32, 0.88, h));
+          // Subtle animated aurora wave
+          float wave = sin(n.x * 7.0 + uTime * 1.1) * cos(n.z * 5.0 - uTime * 0.7);
+          col += uHorizon * max(0.0, wave) * (1.0 - h) * 0.18;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    const skyDome = new THREE.Mesh(new THREE.SphereGeometry(170, 24, 16), this.skyMat);
+    this.scene.add(skyDome);
 
-    // Glowing side boundary energy rails
-    const railGeo = new THREE.BoxGeometry(0.14, 0.14, 180);
+    // 2. Giant Retro Synthwave Striped Horizon Sun
+    this.sunMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uColorA: { value: new THREE.Color(0xfde047) },
+        uColorB: { value: new THREE.Color(0xf43f5e) },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uTime;
+        varying vec2 vUv;
+        void main() {
+          float d = length(vUv - 0.5) * 2.0;
+          if (d > 1.0) discard;
+          float stripe = smoothstep(0.0, 0.12, sin((vUv.y - uTime * 0.04) * 52.0));
+          float cut = vUv.y < 0.48 ? mix(0.2, 1.0, stripe) : 1.0;
+          vec3 col = mix(uColorB, uColorA, vUv.y);
+          float edge = 1.0 - smoothstep(0.92, 1.0, d);
+          gl_FragColor = vec4(col * 1.35, cut * edge * 0.92);
+        }
+      `,
+    });
+    this.sunMesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 42), this.sunMat);
+    this.sunMesh.position.set(0, 14, -125);
+    this.scene.add(this.sunMesh);
+
+    // 3. 550-Star Twinkling Cyber Starfield
+    const starCount = 550;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPos[i * 3] = (Math.random() - 0.5) * 140;
+      starPos[i * 3 + 1] = 2 + Math.random() * 55;
+      starPos[i * 3 + 2] = -Math.random() * 160;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    this.starField = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0xe0f2fe, size: 0.35, transparent: true, opacity: 0.85 })
+    );
+    this.scene.add(this.starField);
+
+    // 4. Glossy GLSL Neon Cyber-Highway Floor
+    this.floorMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uAccent: { value: this.currentAccent.clone() },
+        uSecondary: { value: this.currentSecondary.clone() },
+        uScrollZ: { value: 0 },
+        uBeat: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vWorldXZ;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldXZ = wp.xz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uAccent;
+        uniform vec3 uSecondary;
+        uniform float uScrollZ;
+        uniform float uBeat;
+        varying vec2 vWorldXZ;
+        void main() {
+          vec2 p = vec2(vWorldXZ.x, vWorldXZ.y);
+          // Perspective grid
+          vec2 grid = abs(fract(p * vec2(0.45, 0.25) - 0.5) - 0.5) / fwidth(p * vec2(0.45, 0.25));
+          float line = 1.0 - min(min(grid.x, grid.y), 1.0);
+
+          // Center highway glowing lane glow
+          float inLane = 1.0 - smoothstep(3.4, 4.3, abs(p.x));
+          // Scrolling neon chevrons down the center
+          float chev = sin(p.y * 0.9 + abs(p.x) * 1.6);
+          float chevLine = smoothstep(0.86, 0.98, chev) * inLane * 0.45;
+
+          vec3 base = vec3(0.025, 0.03, 0.09);
+          vec3 gridCol = mix(uSecondary, uAccent, inLane) * line * (0.48 + uBeat * 0.55);
+          vec3 col = base + gridCol + uAccent * chevLine * (0.7 + uBeat * 0.8);
+          // Distance horizon fade
+          float distFade = exp(-max(0.0, -(p.y - uScrollZ) - 18.0) * 0.018);
+          gl_FragColor = vec4(col * distFade, 1.0);
+        }
+      `,
+    });
+    this.floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(110, 190), this.floorMat);
+    this.floorMesh.rotation.x = -Math.PI * 0.5;
+    this.floorMesh.position.set(0, -1.25, -60);
+    this.scene.add(this.floorMesh);
+
+    // 5. Dual HDR Laser Boundary Rails
+    const railGeo = new THREE.BoxGeometry(0.18, 0.16, 180);
     const railMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
     this.leftRail = new THREE.Mesh(railGeo, railMat);
     this.rightRail = new THREE.Mesh(railGeo, railMat);
-    this.leftRail.position.set(-(GAME_CONFIG.LANE_HALF_WIDTH + 0.65), -0.35, -60);
-    this.rightRail.position.set(GAME_CONFIG.LANE_HALF_WIDTH + 0.65, -0.35, -60);
+    this.leftRail.position.set(-(GAME_CONFIG.LANE_HALF_WIDTH + 0.7), -0.35, -60);
+    this.rightRail.position.set(GAME_CONFIG.LANE_HALF_WIDTH + 0.7, -0.35, -60);
     this.scene.add(this.leftRail, this.rightRail);
 
-    // Perspective synthwave neon arches
-    const archGeo = new THREE.TorusGeometry(GAME_CONFIG.LANE_HALF_WIDTH + 2.8, 0.06, 8, 32, Math.PI);
+    // 6. Glowing Cyber Neon Arches (Hexagonal / Synthwave Gates)
+    const archGeo = new THREE.TorusGeometry(GAME_CONFIG.LANE_HALF_WIDTH + 3.2, 0.09, 8, 6, Math.PI);
     for (let i = 0; i < 10; i++) {
       const archMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? 0x38bdf8 : 0xa855f7,
+        color: i % 2 === 0 ? 0x38bdf8 : 0xf472b6,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.72,
       });
       const arch = new THREE.Mesh(archGeo, archMat);
-      arch.position.set(0, -0.5, -i * 12);
+      arch.position.set(0, -0.5, -i * 13);
       this.scene.add(arch);
       this.arches.push(arch);
     }
 
-    // Build player ball, twin mirror ball, and rival ghost ball
+    // 7. Audio-Reactive Cyber-City Equalizer Skyline Towers!
+    const bldgTex = createBuildingTexture();
+    const towerGeo = new THREE.BoxGeometry(2.1, 1, 2.1);
+    for (let i = 0; i < 28; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const laneIdx = Math.floor(i / 2);
+      const baseH = 4.5 + ((i * 37) % 10);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x1e1b4b,
+        map: bldgTex,
+        emissive: side < 0 ? 0x38bdf8 : 0xf472b6,
+        emissiveMap: bldgTex,
+        emissiveIntensity: 0.9,
+        roughness: 0.3,
+        metalness: 0.6,
+      });
+      const mesh = new THREE.Mesh(towerGeo, mat);
+      mesh.scale.set(1, baseH, 1);
+      mesh.position.set(side * (7.2 + (i % 3) * 2.4), baseH * 0.5 - 1.25, -laneIdx * 9.5);
+      this.scene.add(mesh);
+      this.towers.push({ mesh, baseH, phase: i * 0.7, side });
+    }
+
+    // 8. Hero Ball, Additive Halo Sprite, Mirror Ball & Rival Ghost Ball
     this.scene.add(this.mainBallGroup);
     this.scene.add(this.mirrorBallGroup);
     this.mirrorBallGroup.visible = false;
 
-    const ghostGeo = new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS * 0.96, 18, 18);
-    const ghostMat = new THREE.MeshBasicMaterial({
-      color: 0xc084fc,
+    const haloMat = new THREE.SpriteMaterial({
+      map: createGlowSpriteTexture(),
+      color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.48,
-      wireframe: false,
+      opacity: 0.75,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
-    const ghostOrb = new THREE.Mesh(ghostGeo, ghostMat);
+    this.ballHalo = new THREE.Sprite(haloMat);
+    this.ballHalo.scale.set(1.85, 1.85, 1);
+    this.scene.add(this.ballHalo);
+
+    const ghostGeo = new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS * 0.96, 20, 20);
+    const ghostOrb = new THREE.Mesh(
+      ghostGeo,
+      new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.55 })
+    );
     const ghostRing = new THREE.Mesh(
-      new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.4, 0.035, 8, 24),
-      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.65 })
+      new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.45, 0.04, 8, 24),
+      new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.8 })
     );
     ghostRing.rotation.x = Math.PI * 0.5;
     this.ghostBallGroup.add(ghostOrb, ghostRing);
     this.ghostBallGroup.visible = false;
     this.scene.add(this.ghostBallGroup);
 
-    // Pooled glowing trail beads
-    const trailGeo = new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS * 0.58, 10, 10);
-    for (let i = 0; i < 14; i++) {
+    // 9. Luminous Plasma Ribbon Trail
+    const trailGeo = new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS * 0.72, 12, 12);
+    for (let i = 0; i < 18; i++) {
       const tMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
-        opacity: (1 - i / 14) * 0.45,
+        opacity: (1 - i / 18) * 0.65,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       });
       const m = new THREE.Mesh(trailGeo, tMat);
       m.visible = false;
@@ -134,18 +365,20 @@ export class NeonLaneRenderer {
       this.trailPositions.push(new THREE.Vector3(0, 0.4, 0));
     }
 
-    // Pooled shatter sparks
-    const sparkGeo = new THREE.OctahedronGeometry(0.11, 0);
-    for (let i = 0; i < 48; i++) {
+    // 10. 72-Particle HDR Spark Burst Pool
+    const sparkGeo = new THREE.OctahedronGeometry(0.12, 0);
+    for (let i = 0; i < 72; i++) {
       const sMat = new THREE.MeshBasicMaterial({
         color: 0x38bdf8,
         transparent: true,
         opacity: 1,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
       });
       const mesh = new THREE.Mesh(sparkGeo, sMat);
       mesh.visible = false;
       this.scene.add(mesh);
-      this.particles.push({ mesh, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.4 });
+      this.particles.push({ mesh, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.45 });
     }
 
     this.applySkin(BALL_SKINS[0]);
@@ -156,54 +389,62 @@ export class NeonLaneRenderer {
     this.rebuildBallVisual(this.mainBallGroup, skin, false);
     this.rebuildBallVisual(this.mirrorBallGroup, skin, true);
     this.ballLight.color.setHex(skin.color);
+    this.ballHalo.material.color.setHex(skin.color);
     for (const tm of this.trailMeshes) {
       (tm.material as THREE.MeshBasicMaterial).color.setHex(skin.color);
     }
   }
 
   private rebuildBallVisual(target: THREE.Group, skin: SkinSpec, isMirror: boolean): void {
-    while (target.children.length > 0) {
-      target.remove(target.children[0]);
-    }
+    while (target.children.length > 0) target.remove(target.children[0]);
     const baseColor = isMirror ? 0x22d3ee : skin.color;
     const emissiveColor = isMirror ? 0x06b6d4 : skin.emissive;
 
     const coreGeo =
       skin.style === 'prism'
-        ? new THREE.OctahedronGeometry(GAME_CONFIG.BALL_RADIUS * 1.15, 0)
-        : new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS, 24, 24);
+        ? new THREE.OctahedronGeometry(GAME_CONFIG.BALL_RADIUS * 1.18, 0)
+        : new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS, 28, 28);
     const coreMat = new THREE.MeshStandardMaterial({
-      color: baseColor,
-      emissive: emissiveColor,
-      emissiveIntensity: 1.45,
-      roughness: 0.15,
-      metalness: 0.35,
+      color: 0xffffff,
+      emissive: baseColor,
+      emissiveIntensity: 1.85,
+      roughness: 0.08,
+      metalness: 0.4,
     });
     const core = new THREE.Mesh(coreGeo, coreMat);
     target.add(core);
     if (isMirror) this.mirrorBallCore = core;
     else this.mainBallCore = core;
 
+    // Dual spinning plasma gyro-rings for premium look
+    const ring1 = new THREE.Mesh(
+      new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.42, 0.036, 10, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    ring1.rotation.x = Math.PI * 0.44;
+    target.add(ring1);
+
     if (skin.style === 'core' || skin.style === 'plasma') {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.38, 0.032, 8, 28),
-        new THREE.MeshBasicMaterial({ color: skin.style === 'plasma' ? 0xfef08a : 0xe0f2fe })
+      const ring2 = new THREE.Mesh(
+        new THREE.TorusGeometry(GAME_CONFIG.BALL_RADIUS * 1.62, 0.024, 8, 28),
+        new THREE.MeshBasicMaterial({ color: emissiveColor })
       );
-      ring.rotation.x = Math.PI * 0.42;
-      target.add(ring);
+      ring2.rotation.y = Math.PI * 0.35;
+      ring2.rotation.x = -Math.PI * 0.3;
+      target.add(ring2);
     } else if (skin.style === 'cat') {
-      const earGeo = new THREE.ConeGeometry(0.11, 0.24, 4);
+      const earGeo = new THREE.ConeGeometry(0.12, 0.28, 4);
       const earMat = new THREE.MeshBasicMaterial({ color: 0xfbcfe8 });
       const earL = new THREE.Mesh(earGeo, earMat);
       const earR = new THREE.Mesh(earGeo, earMat);
-      earL.position.set(-0.18, 0.28, 0);
+      earL.position.set(-0.19, 0.3, 0);
       earL.rotation.z = 0.28;
-      earR.position.set(0.18, 0.28, 0);
+      earR.position.set(0.19, 0.3, 0);
       earR.rotation.z = -0.28;
       target.add(earL, earR);
     } else if (skin.style === 'prism') {
       const cage = new THREE.Mesh(
-        new THREE.OctahedronGeometry(GAME_CONFIG.BALL_RADIUS * 1.45, 0),
+        new THREE.OctahedronGeometry(GAME_CONFIG.BALL_RADIUS * 1.55, 0),
         new THREE.MeshBasicMaterial({ color: 0xa7f3d0, wireframe: true })
       );
       target.add(cage);
@@ -211,10 +452,15 @@ export class NeonLaneRenderer {
   }
 
   setTrackTheme(accentHex: number, secondaryHex: number, bgHex: number): void {
-    this.currentAccent = accentHex;
-    this.currentBg = bgHex;
-    this.scene.background = new THREE.Color(bgHex);
-    (this.scene.fog as THREE.FogExp2).color.setHex(bgHex);
+    this.currentAccent.setHex(accentHex);
+    this.currentSecondary.setHex(secondaryHex);
+    this.currentBg.setHex(bgHex);
+
+    this.floorMat.uniforms.uAccent.value.copy(this.currentAccent);
+    this.floorMat.uniforms.uSecondary.value.copy(this.currentSecondary);
+    this.skyMat.uniforms.uHorizon.value.copy(this.currentSecondary);
+    this.sunMat.uniforms.uColorB.value.copy(this.currentSecondary);
+
     (this.leftRail.material as THREE.MeshBasicMaterial).color.setHex(accentHex);
     this.arches.forEach((a, idx) => {
       (a.material as THREE.MeshBasicMaterial).color.setHex(idx % 2 === 0 ? accentHex : secondaryHex);
@@ -222,28 +468,29 @@ export class NeonLaneRenderer {
   }
 
   spawnLandingBurst(x: number, z: number, grade: JudgeGrade, isSpring: boolean): void {
-    this.squashAmount = isSpring ? 0.45 : 0.32;
+    this.squashAmount = isSpring ? 0.48 : 0.34;
+    this.beatEnergy = Math.min(1.5, this.beatEnergy + (grade === 'PERFECT' ? 1.15 : 0.75));
     const color =
       grade === 'PERFECT'
         ? isSpring
-          ? 0xfacc15
-          : 0x38bdf8
+          ? 0xfde047
+          : 0x7dd3fc
         : grade === 'SPARK_SAVE'
-          ? 0xf59e0b
+          ? 0xfacc15
           : grade === 'MISS'
             ? 0xf43f5e
-            : 0xa855f7;
-    const count = grade === 'PERFECT' ? 16 : 10;
+            : 0xe879f9;
+    const count = grade === 'PERFECT' ? 22 : 14;
     let spawned = 0;
     for (const p of this.particles) {
       if (p.life > 0) continue;
-      const angle = (Math.PI * 2 * spawned) / count + Math.random() * 0.4;
-      const spd = (isSpring ? 6.5 : 4.2) + Math.random() * 2.8;
-      p.mesh.position.set(x, 0.15, z);
+      const angle = (Math.PI * 2 * spawned) / count + Math.random() * 0.45;
+      const spd = (isSpring ? 7.5 : 4.8) + Math.random() * 3.4;
+      p.mesh.position.set(x, 0.18, z);
       p.vx = Math.cos(angle) * spd;
-      p.vy = 2.6 + Math.random() * 3.8;
+      p.vy = 3.2 + Math.random() * 4.4;
       p.vz = Math.sin(angle) * spd;
-      p.maxLife = 0.36 + Math.random() * 0.18;
+      p.maxLife = 0.42 + Math.random() * 0.22;
       p.life = p.maxLife;
       (p.mesh.material as THREE.MeshBasicMaterial).color.setHex(color);
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = 1;
@@ -272,14 +519,21 @@ export class NeonLaneRenderer {
     feverActive: boolean,
     isLobby: boolean
   ): void {
-    // Update background glow for Fever Overdrive
-    const targetBg = feverActive ? 0x1e072e : this.currentBg;
-    (this.scene.background as THREE.Color).lerp(new THREE.Color(targetBg), Math.min(1, dtSec * 4));
-    (this.scene.fog as THREE.FogExp2).color.copy(this.scene.background as THREE.Color);
-    (this.leftRail.material as THREE.MeshBasicMaterial).color.setHex(feverActive ? 0xfacc15 : this.currentAccent);
+    const nowSec = performance.now() * 0.001;
+    this.beatEnergy = Math.max(0, this.beatEnergy - dtSec * 3.6);
+
+    // Update shaders & HDR Bloom strength
+    this.skyMat.uniforms.uTime.value = nowSec;
+    this.sunMat.uniforms.uTime.value = nowSec;
+    this.floorMat.uniforms.uScrollZ.value = ball.z;
+    this.floorMat.uniforms.uBeat.value = this.beatEnergy + (feverActive ? 0.55 : 0);
+    this.bloomPass.strength = feverActive ? 1.35 : 0.92 + this.beatEnergy * 0.25;
+
+    const targetHorizon = feverActive ? new THREE.Color(0xfacc15) : this.currentSecondary;
+    this.skyMat.uniforms.uHorizon.value.lerp(targetHorizon, Math.min(1, dtSec * 3.5));
 
     // Squash & stretch recovery
-    this.squashAmount = Math.max(0, this.squashAmount - dtSec * 2.4);
+    this.squashAmount = Math.max(0, this.squashAmount - dtSec * 2.6);
     const sx = 1 + this.squashAmount * 0.55;
     const sy = 1 - this.squashAmount * 0.42;
 
@@ -297,10 +551,13 @@ export class NeonLaneRenderer {
     this.mainBallGroup.scale.set(sx, sy, sx);
     if (this.mainBallCore) {
       this.mainBallCore.rotation.x -= dtSec * 7;
-      this.mainBallCore.rotation.y += dtSec * 2.4;
+      this.mainBallCore.rotation.y += dtSec * 2.8;
     }
 
-    this.ballLight.position.set(this.mainBallGroup.position.x, ballY + 1.4, ball.z + 0.8);
+    this.ballHalo.position.copy(this.mainBallGroup.position);
+    const haloScale = 1.75 + this.beatEnergy * 0.65 + (feverActive ? 0.45 : 0);
+    this.ballHalo.scale.set(haloScale, haloScale, 1);
+    this.ballLight.position.set(this.mainBallGroup.position.x, ballY + 1.5, ball.z + 0.8);
 
     // Ghost rival ball
     if (ghostPos && !isLobby) {
@@ -311,35 +568,46 @@ export class NeonLaneRenderer {
       this.ghostBallGroup.visible = false;
     }
 
-    // Infinite corridor leapfrogging
-    this.floorGrid.position.z = Math.floor(ball.z / 8) * 8 - 36;
-    this.leftRail.position.z = ball.z - 40;
-    this.rightRail.position.z = ball.z - 40;
+    // Infinite corridor, horizon sun, starfield & equalizer towers
+    this.floorMesh.position.z = ball.z - 62;
+    this.leftRail.position.z = ball.z - 55;
+    this.rightRail.position.z = ball.z - 55;
+    this.sunMesh.position.z = ball.z - 125;
+    this.starField.position.z = ball.z;
+
     for (const arch of this.arches) {
-      if (arch.position.z > ball.z + 10) {
-        arch.position.z -= 120;
-      }
-      if (feverActive) arch.rotation.z += dtSec * 0.4;
+      if (arch.position.z > ball.z + 10) arch.position.z -= 130;
+      const pulse = 1 + this.beatEnergy * 0.06;
+      arch.scale.set(pulse, pulse, 1);
+      if (feverActive) arch.rotation.z += dtSec * 0.45;
     }
 
-    // Smooth ribbon trail
+    for (const t of this.towers) {
+      if (t.mesh.position.z > ball.z + 12) t.mesh.position.z -= 133;
+      const eq = 1 + Math.abs(Math.sin(nowSec * 3.8 + t.phase)) * (0.28 + this.beatEnergy * 0.55);
+      const h = t.baseH * eq;
+      t.mesh.scale.y = h;
+      t.mesh.position.y = h * 0.5 - 1.25;
+    }
+
+    // Luminous plasma ribbon trail
     if (!isLobby) {
       for (let i = this.trailPositions.length - 1; i > 0; i--) {
-        this.trailPositions[i].lerp(this.trailPositions[i - 1], 0.62);
+        this.trailPositions[i].lerp(this.trailPositions[i - 1], 0.68);
       }
       this.trailPositions[0].copy(this.mainBallGroup.position);
       for (let i = 0; i < this.trailMeshes.length; i++) {
         const m = this.trailMeshes[i];
         m.visible = true;
         m.position.copy(this.trailPositions[i]);
-        const s = Math.max(0.18, 1 - i / this.trailMeshes.length);
+        const s = Math.max(0.14, 1 - i / this.trailMeshes.length);
         m.scale.setScalar(s);
       }
     } else {
       for (const m of this.trailMeshes) m.visible = false;
     }
 
-    // Update particles
+    // Update HDR particles
     for (const p of this.particles) {
       if (p.life <= 0) continue;
       p.life -= dtSec;
@@ -355,11 +623,11 @@ export class NeonLaneRenderer {
       p.mesh.rotation.y += dtSec * 6;
       const ratio = p.life / p.maxLife;
       (p.mesh.material as THREE.MeshBasicMaterial).opacity = ratio;
-      p.mesh.scale.setScalar(ratio);
+      p.mesh.scale.setScalar(ratio * 1.2);
     }
 
     this.cameraController.update(dtSec, this.mainBallGroup.position.x, ball.y, ball.z, feverActive, isLobby);
-    this.renderer.render(this.scene, this.camera);
+    this.composer.render();
   }
 
   resize(): void {
@@ -367,6 +635,8 @@ export class NeonLaneRenderer {
     const w = parent ? parent.clientWidth : window.innerWidth;
     const h = parent ? parent.clientHeight : window.innerHeight;
     this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
+    this.bloomPass.resolution.set(w, h);
     this.cameraController.resize(w, h);
   }
 }
