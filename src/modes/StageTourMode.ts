@@ -10,7 +10,8 @@ export interface LoadedStage {
 }
 
 export class StageTourMode {
-  private readonly bufferCache = new Map<string, AudioBuffer>();
+  private readonly recordedTracks = new Map<string, AudioBuffer>();
+  private readonly fallbackTracks = new Map<string, AudioBuffer>();
 
   constructor(private readonly generator: FftBeatGenerator) {}
 
@@ -20,29 +21,28 @@ export class StageTourMode {
 
   async loadBuiltinStage(ctx: AudioContext, trackId: string): Promise<LoadedStage> {
     const track = BUILTIN_TRACKS.find((t) => t.id === trackId) || BUILTIN_TRACKS[0];
-    let buffer = this.bufferCache.get(track.id);
-    let usedRealAudio = false;
+    // Synthetic audio is only a fallback. Keep trying the recording on later runs.
+    let recorded = this.recordedTracks.get(track.id);
 
-    if (!buffer && track.audioUrl) {
+    if (!recorded && track.audioUrl) {
       try {
         const resp = await fetch(track.audioUrl);
         if (resp.ok) {
           const arrBuf = await resp.arrayBuffer();
-          buffer = await ctx.decodeAudioData(arrBuf);
-          this.bufferCache.set(track.id, buffer);
-          usedRealAudio = true;
+          recorded = await ctx.decodeAudioData(arrBuf);
+          this.recordedTracks.set(track.id, recorded);
         }
       } catch {
         // Fallback to procedural synthesizer if offline audio missing
       }
-    } else if (buffer && track.audioUrl) {
-      usedRealAudio = true;
     }
 
+    let buffer = recorded ?? this.fallbackTracks.get(track.id);
     if (!buffer) {
       buffer = this.generator.synthesizeOriginalTrack(ctx, track);
-      this.bufferCache.set(track.id, buffer);
+      this.fallbackTracks.set(track.id, buffer);
     }
+    const usedRealAudio = Boolean(recorded);
 
     const effectiveTrack: TrackSpec = usedRealAudio
       ? { ...track, durationSec: buffer.duration }
