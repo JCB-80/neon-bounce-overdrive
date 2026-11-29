@@ -335,7 +335,9 @@ class NeonBounceApp {
       ball.z,
       stage.track.accentHex,
       stage.track.secondaryHex,
-      this.fever.isActive()
+      this.fever.isActive(),
+      nextNode.index,
+      (songTime - prevNode.timeSec) / Math.max(0.001, nextNode.timeSec - prevNode.timeSec)
     );
 
     // Ghost Race recording & rival sampling

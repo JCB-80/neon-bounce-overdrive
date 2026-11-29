@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GAME_CONFIG } from '../config/gameConfig';
 import type { BeatNode } from './BouncePhysics';
 
+const CUE_WHITE = new THREE.Color(0xf7fdff);
+
 export interface PooledTileVisual {
   group: THREE.Group;
   mainMesh: THREE.Mesh;
@@ -234,7 +236,9 @@ export class TileSpawner {
     ballZ: number,
     accentHex: number,
     secondaryHex: number,
-    feverActive: boolean
+    feverActive: boolean,
+    cueIndex: number,
+    beatProgress: number
   ): void {
     const minZ = ballZ - 66;
     const maxZ = ballZ + 9;
@@ -284,6 +288,15 @@ export class TileSpawner {
           if (vis.rippleLife <= 0) vis.rippleMesh.visible = false;
         }
       }
+
+      const baseColor = feverActive || n.isSpring ? 0xfacc15 : n.isMirrorSplit ? 0xf472b6 : n.isRail ? secondaryHex : accentHex;
+      const baseEmission = feverActive ? 1.85 : n.isSpring ? 1.75 : 1.25;
+      const cueStrength = i === cueIndex && !n.judged ? 0.36 + Math.max(0, Math.min(1, beatProgress)) * 0.48 : 0;
+      const rim = vis.mainRim.material as THREE.MeshBasicMaterial;
+      rim.color.setHex(baseColor);
+      if (cueStrength) rim.color.lerp(CUE_WHITE, cueStrength);
+      const pad = vis.mainMesh.material as THREE.MeshStandardMaterial;
+      pad.emissiveIntensity = baseEmission + cueStrength * 0.42 + vis.hitBounce * 1.3;
     }
   }
 

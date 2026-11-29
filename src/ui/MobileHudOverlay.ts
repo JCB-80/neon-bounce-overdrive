@@ -108,6 +108,10 @@ export class MobileHudOverlay {
       .nb-fever-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); }
       .nb-judge { align-self: center; font-size: 30px; font-weight: 900; letter-spacing: 2px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
       .nb-judge.show { opacity: 1; transform: scale(1.12) translateY(0); }
+      .nb-judge.show { padding: 6px 14px; border: 1px solid currentColor; border-radius: 12px; background: rgba(2,6,23,.88); font-size: clamp(18px, 5.6vw, 26px); text-shadow: 0 1px 3px #020617; }
+      .nb-judge[data-grade="PERFECT"] { border-style: double; border-width: 3px; }
+      .nb-revive-miss { color: #fda4af; font-weight: 900; letter-spacing: .12em; border-bottom: 2px solid currentColor; padding: 0 0 5px; display: inline-block; }
+      @media (prefers-reduced-motion: reduce) { .nb-judge { transition: none; } .nb-judge.show { transform: none; } }
       .nb-mode-pills { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
       .nb-ghost-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(168,85,247,0.28); border: 1px solid rgba(192,132,252,0.55); color: #f3e8ff; }
       .nb-speed-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(250,204,21,0.22); border: 1px solid rgba(250,204,21,0.6); color: #fef08a; }
@@ -258,7 +262,7 @@ export class MobileHudOverlay {
             : grade === 'SPARK_SAVE'
               ? '#facc15'
               : '#fb7185';
-      this.showJudgePopup(label, color);
+      this.showJudgePopup(label, color, grade);
     });
 
     this.bus.on('glitch:hit', () => {
@@ -274,7 +278,8 @@ export class MobileHudOverlay {
     });
   }
 
-  private showJudgePopup(text: string, color: string): void {
+  private showJudgePopup(text: string, color: string, grade: JudgeGrade | 'HAZARD' = 'HAZARD'): void {
+    this.judgeEl.dataset.grade = grade;
     this.judgeEl.textContent = text;
     this.judgeEl.style.color = color;
     this.judgeEl.classList.add('show');
@@ -545,6 +550,7 @@ export class MobileHudOverlay {
   private renderRevivePrompt(canFreeRevive: boolean): void {
     this.reviveEl.innerHTML = `
       <div class="nb-glass nb-card" style="text-align:center;">
+        <div class="nb-revive-miss" aria-hidden="true">MISS</div>
         <h3>⚡ 타일 이탈! 이어서 도전할까요?</h3>
         <div style="font-size:12px;color:#94a3b8;">체크포인트에서 즉시 재개됩니다. 강제 광고는 절대 뜨지 않습니다.</div>
         ${
