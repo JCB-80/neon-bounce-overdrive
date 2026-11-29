@@ -61,7 +61,7 @@ class NeonBounceApp {
 
     const canvas = document.getElementById('gl-canvas') as HTMLCanvasElement;
     const hudRoot = document.getElementById('hud-root') as HTMLElement;
-    const stageEl = document.getElementById('game-stage') as HTMLElement;
+    const stageEl = (document.getElementById('stage-frame') || document.body) as HTMLElement;
 
     this.renderer = new NeonLaneRenderer(canvas);
     this.spawner = new TileSpawner(this.renderer.scene, 44);
