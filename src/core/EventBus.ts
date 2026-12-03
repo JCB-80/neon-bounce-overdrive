@@ -28,6 +28,8 @@ export interface GameEventMap {
   };
   'run:miss': { canFreeRevive: boolean; songTimeSec: number };
   'run:complete': {
+    trackId: string;
+    cleared: boolean;
     score: number;
     maxCombo: number;
     perfects: number;

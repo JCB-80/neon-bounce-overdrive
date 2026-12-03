@@ -92,7 +92,7 @@ class NeonBounceApp {
       },
       onReviveFree: () => this.resumeFromCheckpoint(true),
       onReviveVoluntaryAd: () => this.resumeFromCheckpoint(false),
-      onGiveUpToResult: () => this.finishRun(),
+      onGiveUpToResult: () => this.finishRun(false),
       onReturnLobby: () => this.returnToLobby(),
       onPlayAgain: () => {
         if (this.activeStage) this.beginStage(this.activeStage, this.activeMode);
@@ -177,7 +177,7 @@ class NeonBounceApp {
     this.fsm.transition('PLAYING');
   }
 
-  private finishRun(): void {
+  private finishRun(cleared = true): void {
     this.clock.stop();
     this.swipe.setEnabled(false);
 
@@ -187,11 +187,12 @@ class NeonBounceApp {
       if (rival) wonGhost = this.score >= rival.score;
     }
 
-    const gemsEarned = Math.max(10, Math.floor(this.score / 280) + (wonGhost ? 25 : 0));
+    const gemsEarned = Math.max(cleared ? 15 : 5, Math.floor(this.score / 280) + (wonGhost ? 25 : 0));
     this.storage.addGems(gemsEarned);
+    const trackId = this.activeStage?.track.id ?? 'neon_pulse';
     if (this.activeStage) {
       this.storage.recordTrackResult(
-        this.activeStage.track.id,
+        trackId,
         this.score,
         this.ghostRace.getRecordedSamples()
       );
@@ -199,6 +200,8 @@ class NeonBounceApp {
 
     this.fsm.transition('RESULT');
     this.bus.emit('run:complete', {
+      trackId,
+      cleared,
       score: this.score,
       maxCombo: this.maxCombo,
       perfects: this.perfects,

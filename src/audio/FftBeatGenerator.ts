@@ -83,16 +83,20 @@ export class FftBeatGenerator {
         const isDrop = rmsArr[f] > meanRms * 1.45 || hiE[f] > lowE[f] * 0.9;
 
         // Safe 3-beat centered intro runway so players never miss immediately after tapping PLAY
+        const prevX = nodes[nodes.length - 1].xPos;
+        const dtBeat = Math.max(0.12, tSec - lastTime);
+        const maxReach = Math.max(0.85, Math.min(2.2, dtBeat * 8.2));
         if (idx <= 3) {
           curX = 0;
         } else {
-          // Mid-band drives lateral lane swing
-          const swing = Math.min(2.1, 0.75 + Math.min(1.4, midDelta * 0.35));
+          // Mid-band drives lateral lane swing, clamped to physically reachable swipe speed!
+          const swing = Math.min(maxReach, 0.72 + Math.min(1.25, midDelta * 0.35));
           if (Math.abs(curX + dir * swing) > GAME_CONFIG.LANE_HALF_WIDTH - 0.85) dir *= -1;
-          curX = Math.max(
+          const rawX = Math.max(
             -GAME_CONFIG.LANE_HALF_WIDTH + 0.85,
             Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.85, curX + dir * swing)
           );
+          curX = prevX + Math.sign(rawX - prevX) * Math.min(Math.abs(rawX - prevX), maxReach);
           if (midDelta > 1.1) dir *= -1;
         }
 
@@ -115,7 +119,11 @@ export class FftBeatGenerator {
           glitchX = Math.max(-GAME_CONFIG.LANE_HALF_WIDTH + 0.7, Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.7, curX + gSide * 2.05));
         }
 
-        const finalX = type === 'MIRROR_SPLIT' ? Math.max(1.1, Math.min(2.35, Math.abs(curX) || 1.55)) : curX;
+        let finalX = type === 'MIRROR_SPLIT' ? Math.max(1.1, Math.min(2.35, Math.abs(curX) || 1.55)) : curX;
+        // Guarantee no impossible mirror-split jump from previous tile
+        if (Math.abs(finalX - prevX) > maxReach) {
+          finalX = prevX + Math.sign(finalX - prevX) * maxReach;
+        }
         nodes.push(this.makeNode(idx, tSec, finalX, type, glitchX));
         lastTime = tSec;
       }
@@ -147,13 +155,17 @@ export class FftBeatGenerator {
 
     while (t < durationSec - 1.2) {
       const idx = nodes.length;
+      const prevNode = nodes[nodes.length - 1];
+      const dtBeat = Math.max(0.14, t - prevNode.timeSec);
+      const maxReach = Math.max(0.85, Math.min(2.2, dtBeat * 8.2));
       const inDrop = (t > durationSec * 0.28 && t < durationSec * 0.58) || t > durationSec * 0.72;
       if (idx <= 3) {
         // Safe 3-beat centered intro runway
         curX = 0;
       } else {
         const swing = (inDrop ? 1.85 : 1.15) * (rnd() > 0.5 ? 1 : -1);
-        curX = Math.max(-2.35, Math.min(2.35, curX * 0.45 + swing));
+        const rawX = Math.max(-2.35, Math.min(2.35, curX * 0.45 + swing));
+        curX = prevNode.xPos + Math.sign(rawX - prevNode.xPos) * Math.min(Math.abs(rawX - prevNode.xPos), maxReach);
       }
 
       let type: TileGimmickType = 'BEAT_PAD';
@@ -177,7 +189,10 @@ export class FftBeatGenerator {
         glitchX = curX >= 0 ? Math.max(-2.5, curX - 2.15) : Math.min(2.5, curX + 2.15);
       }
 
-      const xPos = type === 'MIRROR_SPLIT' ? Math.max(1.15, Math.min(2.3, Math.abs(curX) || 1.55)) : curX;
+      let xPos = type === 'MIRROR_SPLIT' ? Math.max(1.15, Math.min(2.3, Math.abs(curX) || 1.55)) : curX;
+      if (Math.abs(xPos - prevNode.xPos) > maxReach) {
+        xPos = prevNode.xPos + Math.sign(xPos - prevNode.xPos) * maxReach;
+      }
       nodes.push(this.makeNode(idx, t, xPos, type, glitchX));
       t += type === 'BOOST_SPRING' ? beatDur * 1.5 : (inDrop ? stepDur : beatDur);
     }
