@@ -88,5 +88,22 @@
       "st20_vivaldi_storm": 42000
     },
     "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "GUEST-2082",
+    "nickname": "GUEST-2082",
+    "trackScores": {
+      "st11_lyria_throttle": 315446,
+      "st20_vivaldi_storm": 682730
+    },
+    "updatedAt": "2026-12-04T13:48:59.668Z"
+  },
+  {
+    "userId": "GUEST-9370",
+    "nickname": "GUEST-9370",
+    "trackScores": {
+      "st20_vivaldi_storm": 716654
+    },
+    "updatedAt": "2026-12-04T13:57:51.136Z"
   }
 ]

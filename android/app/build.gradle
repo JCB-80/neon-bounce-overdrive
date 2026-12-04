@@ -1,0 +1,61 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.haman.neonbounce'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.haman.neonbounce'
+        minSdk 24
+        targetSdk 35
+        versionCode 210
+        versionName '2.1.0'
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv('RADAM_KEYSTORE_PATH') ?: 'H:/내 드라이브/20.스크래핑/구글안티그레비티작업용/PlayConsole_Keys/radam-upload.jks'
+            def ksFile = file(ksPath)
+            if (ksFile.exists()) {
+                storeFile ksFile
+                storePassword System.getenv('RADAM_KEYSTORE_PASS') ?: 'radam2026!'
+                keyAlias System.getenv('RADAM_KEY_ALIAS') ?: 'radam-upload'
+                keyPassword System.getenv('RADAM_KEY_PASS') ?: 'radam2026!'
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+
+tasks.register('syncWebAssets', Sync) {
+    from(rootProject.file('../dist'))
+    into layout.projectDirectory.dir('src/main/assets')
+}
+
+preBuild.dependsOn('syncWebAssets')
+
+dependencies {
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+}
