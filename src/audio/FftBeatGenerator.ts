@@ -59,30 +59,48 @@ export class FftBeatGenerator {
     }
     const meanRms = totalRms / Math.max(1, numFrames);
 
-    // True Spectral-Flux Onset Detection directly on the real audio waveform!
-    // Every pad & 3D structure lands on the EXACT millisecond of a real kick/snare/melody attack.
-    const flux = new Float32Array(numFrames);
-    let totalFlux = 0;
-    for (let f = 1; f < numFrames; f++) {
-      const dLow = Math.max(0, lowE[f] - lowE[f - 1]) * 2.2;
-      const dMid = Math.max(0, midE[f] - midE[f - 1]) * 1.4;
-      const dHi = Math.max(0, hiE[f] - hiE[f - 1]) * 0.9;
-      flux[f] = dLow + dMid + dHi;
-      totalFlux += flux[f];
-    }
-    const meanFlux = totalFlux / Math.max(1, numFrames);
+    // 1) TRUE BPM Detection directly from the real audio's low-band kick onset envelope (Autocorrelation 95..175 BPM)
     const frameDur = hop / sr;
+    const kickOnset = new Float32Array(numFrames);
+    for (let f = 1; f < numFrames; f++) {
+      kickOnset[f] = Math.max(0, lowE[f] - lowE[f - 1]);
+    }
+    const maxScanFrames = Math.min(numFrames, Math.floor(35 / frameDur));
+    let bestLag = Math.round((60 / 128) / frameDur);
+    let bestCorr = -1;
+    const minLag = Math.max(4, Math.round((60 / 178) / frameDur));
+    const maxLag = Math.min(Math.floor(maxScanFrames * 0.4), Math.round((60 / 95) / frameDur));
+    for (let lag = minLag; lag <= maxLag; lag++) {
+      let sum = 0;
+      for (let f = 0; f < maxScanFrames - lag; f += 2) {
+        sum += kickOnset[f] * kickOnset[f + lag];
+      }
+      if (sum > bestCorr) {
+        bestCorr = sum;
+        bestLag = lag;
+      }
+    }
+    const detectedBeatSec = bestLag * frameDur;
 
-    // Seeded deterministic PRNG for lateral variation while keeping timestamps 100% waveform-locked
-    let rngState = (seed * 2654435761) | 0;
-    const rnd = () => {
-      rngState = (rngState * 1664525 + 1013904223) | 0;
-      return ((rngState >>> 0) % 10000) / 10000;
-    };
+    // 2) Exact Downbeat Phase Alignment on the REAL detected beat period
+    let bestPhase = 0;
+    let bestPhaseScore = -1;
+    const phaseSteps = 32;
+    for (let p = 0; p < phaseSteps; p++) {
+      const candPhase = (p / phaseSteps) * detectedBeatSec;
+      let sum = 0;
+      for (let t = candPhase; t < Math.min(buffer.duration - 0.5, 45); t += detectedBeatSec) {
+        const fi = Math.min(numFrames - 1, Math.max(0, Math.round(t / frameDur)));
+        sum += kickOnset[fi] * 2.0 + lowE[fi];
+      }
+      if (sum > bestPhaseScore) {
+        bestPhaseScore = sum;
+        bestPhase = candPhase;
+      }
+    }
 
-    // 5 Musical Piano-Key Lanes (Left = Low Bass, Center = Mid, Right = High Melody!)
-    const PIANO_LANES = [-2.3, -1.15, 0, 1.15, 2.3];
-    // Precompute normalized spectral brightness (pitch proxy) across the track
+    // 3) Clean 3-Lane Readable Track (-1.75, 0, +1.75) mapped to melody pitch (Left=Low, Mid=Center, Right=High)
+    const LANES = [-1.75, 0, 1.75];
     const pitchArr = new Float32Array(numFrames);
     let minP = 1e9;
     let maxP = -1e9;
@@ -95,78 +113,56 @@ export class FftBeatGenerator {
     }
     const pitchSpan = Math.max(0.05, maxP - minP);
 
+    let rngState = (seed * 2654435761) | 0;
+    const rnd = () => {
+      rngState = (rngState * 1664525 + 1013904223) | 0;
+      return ((rngState >>> 0) % 10000) / 10000;
+    };
+
     const nodes: BeatNode[] = [];
     nodes.push(this.makeNode(0, 0, 0, 'BEAT_PAD', null));
 
-    const minInterval = GAME_CONFIG.MIN_BEAT_INTERVAL[difficulty];
-    const maxSilenceGap =
-      difficulty === 'INSANE' ? 0.34 : difficulty === 'HARD' ? 0.42 : difficulty === 'NORMAL' ? 0.54 : 0.68;
-    const fluxSensitivity =
-      difficulty === 'INSANE' ? 1.12 : difficulty === 'HARD' ? 1.24 : difficulty === 'NORMAL' ? 1.42 : 1.65;
-
-    let lastTime = 0;
-    let nextRequiredGap: number = minInterval;
-    let curLane = 2; // start center C
+    let curLane = 1; // center
     let railDir = 1;
-    let splitCountdown = 0;
     let railCountdown = 0;
     let springCooldown = 0;
-
     const glitchEvery =
-      difficulty === 'INSANE' ? 4 : difficulty === 'HARD' ? 5 : difficulty === 'NORMAL' ? 7 : 9;
-    const railLength = difficulty === 'INSANE' || difficulty === 'HARD' ? 4 : 3;
+      difficulty === 'INSANE' ? 5 : difficulty === 'HARD' ? 6 : difficulty === 'NORMAL' ? 8 : 10;
 
-    for (let f = 4; f < numFrames - 3; f++) {
-      const tSec = f * frameDur;
-      if (tSec > buffer.duration - 0.85) break;
-      const dtBeat = tSec - lastTime;
-      if (dtBeat < nextRequiredGap) continue;
-
-      // Local adaptive threshold over surrounding ~0.35s window
-      let localSum = 0;
-      const wStart = Math.max(1, f - 10);
-      const wEnd = Math.min(numFrames - 2, f + 4);
-      for (let k = wStart; k <= wEnd; k++) localSum += flux[k];
-      const localMean = localSum / Math.max(1, wEnd - wStart + 1) + 1e-7;
-
-      const isLocalPeak = flux[f] > flux[f - 1] && flux[f] >= flux[f + 1];
-      const isStrongOnset = isLocalPeak && flux[f] > localMean * fluxSensitivity && flux[f] > meanFlux * 0.45;
-      const forceBeat = dtBeat >= maxSilenceGap;
-
-      if (!isStrongOnset && !forceBeat) continue;
-
-      const idx = nodes.length;
-      const prevNode = nodes[nodes.length - 1];
-      const isDrop = rmsArr[f] > meanRms * 1.24 || flux[f] > localMean * 2.15;
-      // Sustained melodic phrase -> Long-Hold 3D Piano Slider (SLIDE_RAIL)!
-      const isSustainedMelody =
-        midE[f] > lowE[f] * 0.42 &&
-        midE[f + 1] > midE[f] * 0.58 &&
-        rmsArr[f] > meanRms * 0.72;
-
-      // Map real audio pitch brightness to 5 piano-key lanes (melody climbs left->right, descends right->left!)
-      const normPitch = Math.max(0, Math.min(1, (pitchArr[f] - minP) / pitchSpan));
-      const desiredLane = Math.min(4, Math.max(0, Math.round(normPitch * 4)));
-      const maxLaneStep = dtBeat < 0.24 ? 1 : 2;
-
-      if (idx <= 3) {
-        curLane = 2;
-      } else if (railCountdown > 0) {
-        // Smooth melodic glissando across adjacent piano keys on a long-hold slider!
-        if (curLane + railDir > 4 || curLane + railDir < 0) railDir *= -1;
-        curLane = Math.max(0, Math.min(4, curLane + railDir));
-      } else {
-        const diff = desiredLane - curLane;
-        if (diff === 0 && idx % 2 === 0) {
-          // Gentle musical step on repeated rhythm notes so the keyboard feels alive
-          const step = rnd() > 0.5 ? 1 : -1;
-          curLane = Math.max(0, Math.min(4, curLane + step));
-        } else {
-          curLane = Math.max(0, Math.min(4, curLane + Math.sign(diff) * Math.min(Math.abs(diff), maxLaneStep)));
+    let tCursor = bestPhase < 0.25 ? bestPhase + detectedBeatSec : bestPhase;
+    while (tCursor < buffer.duration - 0.9) {
+      // Snap strictly within ±20ms to the local kick peak so bounce is 100% locked to the drum hit!
+      const centerF = Math.min(numFrames - 2, Math.max(2, Math.round(tCursor / frameDur)));
+      const snapR = Math.max(1, Math.round(0.02 / frameDur));
+      let peakF = centerF;
+      let peakV = kickOnset[centerF];
+      for (let df = -snapR; df <= snapR; df++) {
+        const fi = Math.min(numFrames - 2, Math.max(2, centerF + df));
+        if (kickOnset[fi] > peakV) {
+          peakV = kickOnset[fi];
+          peakF = fi;
         }
       }
+      const tSec = peakF * frameDur;
+      const idx = nodes.length;
+      const isDrop = rmsArr[peakF] > meanRms * 1.25;
+      const isSustained = midE[peakF] > lowE[peakF] * 0.48 && rmsArr[peakF] > meanRms * 0.8;
 
-      const curX = PIANO_LANES[curLane];
+      const normPitch = Math.max(0, Math.min(1, (pitchArr[peakF] - minP) / pitchSpan));
+      const desiredLane = normPitch < 0.36 ? 0 : normPitch > 0.64 ? 2 : 1;
+
+      if (idx <= 3) {
+        curLane = 1;
+      } else if (railCountdown > 0) {
+        if (curLane + railDir > 2 || curLane + railDir < 0) railDir *= -1;
+        curLane = Math.max(0, Math.min(2, curLane + railDir));
+      } else if (desiredLane !== curLane) {
+        curLane = curLane + Math.sign(desiredLane - curLane);
+      } else if (idx % 3 === 0) {
+        curLane = curLane === 1 ? (rnd() > 0.5 ? 2 : 0) : 1;
+      }
+
+      const curX = LANES[curLane];
       let type: TileGimmickType = 'BEAT_PAD';
       let glitchX: number | null = null;
       if (springCooldown > 0) springCooldown--;
@@ -176,41 +172,28 @@ export class FftBeatGenerator {
       } else if (railCountdown > 0) {
         type = 'SLIDE_RAIL';
         railCountdown--;
-      } else if (splitCountdown > 0) {
-        type = 'MIRROR_SPLIT';
-        splitCountdown--;
-      } else if (springCooldown === 0 && isDrop && idx % 8 === 0) {
+      } else if (springCooldown === 0 && isDrop && idx % 10 === 0) {
         type = 'BOOST_SPRING';
-        springCooldown = 6;
-      } else if (idx > 4 && isSustainedMelody && idx % 7 === 4) {
+        springCooldown = 8;
+      } else if (idx > 5 && isSustained && idx % 12 === 5) {
         type = 'SLIDE_RAIL';
-        railCountdown = railLength - 1;
-        railDir = curLane >= 3 ? -1 : 1;
-      } else if (isDrop && idx % 18 === 9) {
-        type = 'MIRROR_SPLIT';
-        splitCountdown = 3;
-      } else if (idx > 4 && idx % glitchEvery === 0) {
-        // Place dissonant crimson 3D Laser Barrier on an adjacent wrong piano key!
-        const badLane = curLane >= 2 ? curLane - 2 : curLane + 2;
-        glitchX = PIANO_LANES[Math.max(0, Math.min(4, badLane))];
+        railCountdown = 2;
+        railDir = curLane === 2 ? -1 : 1;
+      } else if (idx > 5 && idx % glitchEvery === 0) {
+        const badLane = curLane === 0 ? 2 : curLane === 2 ? 0 : rnd() > 0.5 ? 2 : 0;
+        glitchX = LANES[badLane];
       }
 
-      const finalX = type === 'MIRROR_SPLIT' ? Math.max(1.15, Math.abs(curX) || 1.15) : curX;
-      nodes.push(this.makeNode(idx, tSec, finalX, type, glitchX));
-      lastTime = tSec;
-      nextRequiredGap = type === 'BOOST_SPRING' ? Math.max(minInterval * 1.65, 0.44) : minInterval;
-    }
+      nodes.push(this.makeNode(idx, tSec, curX, type, glitchX));
 
-    // Musical Rest -> Jump Ramp pass:
-    // Whenever there is a musical rest / long gap before the next note (dtNext >= restThreshold),
-    // convert the takeoff note into a 3D BOOST_SPRING Jump Ramp so the ball flies over the rest and lands on the next note!
-    const restThreshold =
-      difficulty === 'INSANE' ? 0.34 : difficulty === 'HARD' ? 0.40 : difficulty === 'NORMAL' ? 0.48 : 0.56;
-    for (let i = 4; i < nodes.length - 1; i++) {
-      const gap = nodes[i + 1].timeSec - nodes[i].timeSec;
-      if (gap >= restThreshold && !nodes[i].isRail && !nodes[i].isMirrorSplit) {
-        nodes[i] = this.makeNode(nodes[i].index, nodes[i].timeSec, nodes[i].xPos, 'BOOST_SPRING', nodes[i].glitchX);
-      }
+      // 1 clean bounce per real musical beat (2 beats on a jump ramp so you sail over the beat cleanly!)
+      const stepBeats =
+        type === 'BOOST_SPRING'
+          ? 2.0
+          : (difficulty === 'INSANE' || difficulty === 'HARD') && isDrop && idx % 4 === 2 && type === 'BEAT_PAD'
+            ? 0.5
+            : 1.0;
+      tCursor += detectedBeatSec * stepBeats;
     }
 
     return nodes;

@@ -4,12 +4,13 @@ import {
   GAME_CONFIG,
   IAP_PRODUCTS,
   SHOP_ITEMS,
+  STAGE_DECORS,
   type GameModeId,
+  type StageDecorId,
   type TrackSpec,
 } from '../config/gameConfig';
 import type { EventBus } from '../core/EventBus';
 import type { GameStateId } from '../core/StateMachine';
-import type { JudgeGrade } from '../gameplay/LandingJudge';
 import type { OfflineStorage } from '../services/OfflineStorage';
 import type { SocialAuthAdapter, SocialProvider } from '../services/SocialAuthAdapter';
 
@@ -25,6 +26,7 @@ export interface HudCallbacks {
   onClaimVoluntaryReward: () => Promise<void> | void;
   onBuyIapProduct: (sku: string) => Promise<string>;
   onBuyShopItem: (itemId: 'shield' | 'revive') => string;
+  onBuyOrToggleDecor: (decorId: StageDecorId) => string;
   onReviveFree: () => void;
   onReviveTicket: () => void;
   onReviveGems: () => void;
@@ -38,6 +40,7 @@ export class MobileHudOverlay {
   private selectedMode: GameModeId = 'STAGE_TOUR';
   private selectedTrackId: string = BUILTIN_TRACKS[0].id;
   private activeModal: 'NONE' | 'SKIN' | 'SHOP' | 'SETTINGS' | 'AUTH' | 'RANK' = 'NONE';
+  private rankTab: 'TRACK' | 'TOTAL' = 'TRACK';
   private shopNotice = '';
   private judgeTimer = 0;
 
@@ -48,6 +51,8 @@ export class MobileHudOverlay {
   private resultEl!: HTMLDivElement;
 
   private scoreValEl!: HTMLElement;
+  private rankBadgeEl!: HTMLElement;
+  private rankFillEl!: HTMLElement;
   private comboValEl!: HTMLElement;
   private judgeEl!: HTMLElement;
   private progressFillEl!: HTMLElement;
@@ -58,8 +63,7 @@ export class MobileHudOverlay {
   private ghostPillEl!: HTMLElement;
   private speedPillEl!: HTMLElement;
   private shieldPillEl!: HTMLElement;
-  private actionBannerEl!: HTMLElement;
-  private holdFillEl!: HTMLElement;
+  private audioUnlockBtn!: HTMLButtonElement;
   private swipeHintEl!: HTMLElement;
 
   constructor(
@@ -130,8 +134,12 @@ export class MobileHudOverlay {
       .nb-prog-bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,0.14); overflow: hidden; margin-bottom: 10px; }
       .nb-prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); transition: width .08s linear; }
       .nb-hud-top { display: flex; justify-content: space-between; align-items: flex-start; }
-      .nb-score { font-size: 32px; font-weight: 900; line-height: 1; text-shadow: 0 0 18px rgba(56,189,248,0.65); }
-      .nb-combo { font-size: 13px; font-weight: 900; color: #facc15; margin-top: 4px; }
+      .nb-score { font-size: 28px; font-weight: 900; line-height: 1; text-shadow: 0 0 18px rgba(56,189,248,0.65); }
+      .nb-rank-row { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
+      .nb-rank-chip { font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 6px; background: linear-gradient(135deg,#38bdf8,#a855f7); color: #fff; min-width: 26px; text-align: center; }
+      .nb-rank-bar { width: 96px; height: 6px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.3); overflow: hidden; }
+      .nb-rank-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#fde047); transition: width .12s ease-out; }
+      .nb-combo { font-size: 12px; font-weight: 900; color: #facc15; margin-top: 3px; }
       .nb-fever-wrap { width: 140px; }
       .nb-fever-label { font-size: 10px; font-weight: 900; color: #38bdf8; text-align: right; margin-bottom: 4px; }
       .nb-fever-bar { height: 8px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.45); overflow: hidden; }
@@ -183,7 +191,11 @@ export class MobileHudOverlay {
         <div class="nb-hud-top">
           <div>
             <div class="nb-score" id="nb-score">0</div>
-            <div class="nb-combo" id="nb-combo">COMBO 0</div>
+            <div class="nb-rank-row">
+              <span class="nb-rank-chip" id="nb-rank-chip">D</span>
+              <div class="nb-rank-bar"><div class="nb-rank-fill" id="nb-rank-fill"></div></div>
+            </div>
+            <div class="nb-combo" id="nb-combo">READY</div>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <div class="nb-fever-wrap">
@@ -199,18 +211,17 @@ export class MobileHudOverlay {
           <div class="nb-ghost-pill nb-hidden" id="nb-ghost-pill"></div>
           <div class="nb-speed-pill nb-hidden" id="nb-speed-pill"></div>
           <div class="nb-shield-pill nb-hidden" id="nb-shield-pill"></div>
+          <button class="nb-btn nb-speed-pill nb-hidden" id="nb-audio-unlock" style="background:rgba(244,63,94,0.85);border-color:#fda4af;color:#fff;">🔇 소리 켜기 (탭)</button>
         </div>
       </div>
-      <div class="nb-judge" id="nb-judge">PERFECT!</div>
-      <div class="nb-action-banner nb-hidden" id="nb-action-banner">
-        <div id="nb-action-text">〰️ HOLD! 길게 누르며 슬라이드</div>
-        <div class="nb-hold-bar"><div class="nb-hold-fill" id="nb-hold-fill"></div></div>
-      </div>
-      <div class="nb-swipe-hint" id="nb-swipe-hint">◀ 한 손 드래그 · 슬라이더 꾹 누르기 · 점프/회피 ▶</div>
+      <div class="nb-judge" id="nb-judge" style="margin-bottom:26vh;">PERFECT</div>
+      <div class="nb-swipe-hint" id="nb-swipe-hint">🖐️ 검지 · 중지 · 약지 세로 연주 · 탭 / 롱홀드 / 플릭(▲) · PC: J·K·L</div>
     `;
     this.root.appendChild(this.ingameEl);
 
     this.scoreValEl = this.ingameEl.querySelector('#nb-score')!;
+    this.rankBadgeEl = this.ingameEl.querySelector('#nb-rank-chip')!;
+    this.rankFillEl = this.ingameEl.querySelector('#nb-rank-fill')!;
     this.comboValEl = this.ingameEl.querySelector('#nb-combo')!;
     this.judgeEl = this.ingameEl.querySelector('#nb-judge')!;
     this.progressFillEl = this.ingameEl.querySelector('#nb-prog-fill')!;
@@ -221,8 +232,7 @@ export class MobileHudOverlay {
     this.ghostPillEl = this.ingameEl.querySelector('#nb-ghost-pill')!;
     this.speedPillEl = this.ingameEl.querySelector('#nb-speed-pill')!;
     this.shieldPillEl = this.ingameEl.querySelector('#nb-shield-pill')!;
-    this.actionBannerEl = this.ingameEl.querySelector('#nb-action-banner')!;
-    this.holdFillEl = this.ingameEl.querySelector('#nb-hold-fill')!;
+    this.audioUnlockBtn = this.ingameEl.querySelector('#nb-audio-unlock')!;
     this.swipeHintEl = this.ingameEl.querySelector('#nb-swipe-hint')!;
     this.ingameEl.querySelector('#nb-exit-btn')!.addEventListener('click', () => {
       this.cb.onReturnLobby();
@@ -259,6 +269,14 @@ export class MobileHudOverlay {
         lastScore = u.score;
         this.scoreValEl.textContent = u.score.toLocaleString();
       }
+      this.rankBadgeEl.textContent = u.rank;
+      this.rankFillEl.style.width = `${Math.round(u.rankProgress * 100)}%`;
+      this.rankBadgeEl.style.background =
+        u.rank === 'S+' || u.rank === 'S'
+          ? 'linear-gradient(135deg,#facc15,#f97316)'
+          : u.rank === 'A'
+            ? 'linear-gradient(135deg,#f472b6,#a855f7)'
+            : 'linear-gradient(135deg,#38bdf8,#818cf8)';
       if (u.combo !== lastCombo) {
         lastCombo = u.combo;
         this.comboValEl.textContent = u.combo > 1 ? `${u.combo} COMBO` : 'READY';
@@ -271,7 +289,7 @@ export class MobileHudOverlay {
       if (lifePct !== lastLifePct) {
         lastLifePct = lifePct;
         this.lifeFillEl.style.width = `${lifePct}%`;
-        this.lifeLabelEl.textContent = `♥ LIFE ${lifePct}%`;
+        this.lifeLabelEl.textContent = `♥ LIFE ${Math.round(u.life)}`;
         if (lifePct <= 25) {
           this.lifeLabelEl.style.color = '#fb7185';
           this.lifeFillEl.style.background = 'linear-gradient(90deg,#f43f5e,#fb7185)';
@@ -306,21 +324,7 @@ export class MobileHudOverlay {
         this.shieldPillEl.classList.add('nb-hidden');
       }
 
-      if (u.actionPrompt === 'HOLD_SLIDE') {
-        this.actionBannerEl.className = 'nb-action-banner';
-        this.actionBannerEl.querySelector('#nb-action-text')!.textContent = '〰️ HOLD! 길게 누르며 슬라이드 중';
-        this.holdFillEl.style.width = `${Math.round(u.holdCharge * 100)}%`;
-      } else if (u.actionPrompt === 'HOLD_WARNING') {
-        this.actionBannerEl.className = 'nb-action-banner warn';
-        this.actionBannerEl.querySelector('#nb-action-text')!.textContent = '⚠️ 꾹 누르고 있으세요! (터치/Space)';
-        this.holdFillEl.style.width = `${Math.round(u.holdCharge * 100)}%`;
-      } else if (u.actionPrompt === 'BEAT_JUMP') {
-        this.actionBannerEl.className = 'nb-action-banner jump';
-        this.actionBannerEl.querySelector('#nb-action-text')!.textContent = '🚀 BEAT TAP! 점프대 타이밍 터치!';
-        this.holdFillEl.style.width = '100%';
-      } else {
-        this.actionBannerEl.classList.add('nb-hidden');
-      }
+      this.audioUnlockBtn.classList.toggle('nb-hidden', !u.audioSuspended);
 
       if (u.progress > 0.08) {
         this.swipeHintEl.style.opacity = '0';
@@ -329,40 +333,29 @@ export class MobileHudOverlay {
       }
     });
 
-    this.bus.on('landing:judged', ({ grade, isSpring, isSplit, isRail, dodgedGlitch }) => {
+    this.bus.on('landing:judged', ({ grade, isCritical, isFlick, timingBias }) => {
+      const biasTag = timingBias === 'FAST' ? ' · FAST' : timingBias === 'LATE' ? ' · LATE' : '';
       const label =
         grade === 'PERFECT'
-          ? isSpring
-            ? '🚀 BOOST JUMP!'
-            : isSplit
-              ? '✨ TWIN PERFECT!'
-              : isRail
-                ? '〰️ PERFECT SLIDE!'
-                : dodgedGlitch
-                  ? '⚡ DODGE PERFECT!'
-                  : 'PERFECT!'
-          : grade === 'GREAT'
-            ? isRail
-              ? '〰️ SLIDE!'
-              : dodgedGlitch
-                ? '⚡ DODGE +150!'
-                : 'GREAT'
-            : grade === 'SPARK_SAVE'
-              ? '⚡ SPARK SAVE!'
-              : `💔 MISS! -${GAME_CONFIG.MISS_LIFE_DAMAGE}%`;
+          ? isCritical
+            ? '★ CRITICAL PERFECT'
+            : isFlick
+              ? '▲ FLICK PERFECT'
+              : 'PERFECT'
+          : `${grade}${biasTag}`;
       const color =
         grade === 'PERFECT'
-          ? '#38bdf8'
+          ? isCritical
+            ? '#fde047'
+            : '#38bdf8'
           : grade === 'GREAT'
-            ? '#a855f7'
-            : grade === 'SPARK_SAVE'
-              ? '#facc15'
-              : '#fb7185';
+            ? '#f472b6'
+            : grade === 'GOOD'
+              ? '#34d399'
+              : grade === 'BAD'
+                ? '#c084fc'
+                : '#fb7185';
       this.showJudgePopup(label, color);
-    });
-
-    this.bus.on('glitch:hit', () => {
-      this.showJudgePopup(`⚠️ SPIKE HIT! -${GAME_CONFIG.GLITCH_LIFE_DAMAGE}%`, '#fb7185');
     });
 
     this.bus.on('shield:blocked', ({ remainShields }) => {
@@ -456,8 +449,8 @@ export class MobileHudOverlay {
       <div>
         <div class="nb-topbar">
           <div>
-            <div class="nb-brand">NEON BOUNCE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
-            <div class="nb-sub">BEAT OVERDRIVE · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
+            <div class="nb-brand">PULSE STAGE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
+            <div class="nb-sub">3-FINGER PORTRAIT RHYTHM · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
           </div>
           <div class="nb-pills">
             <button class="nb-btn nb-pill" id="nb-auth-btn">👤 ${profile.nickname.slice(0, 8)}</button>
@@ -493,7 +486,7 @@ export class MobileHudOverlay {
           </div>
         </div>
         <div class="nb-cta-row">
-          <button class="nb-btn nb-sec-btn" id="nb-skin-btn">🚀 격납고</button>
+          <button class="nb-btn nb-sec-btn" id="nb-skin-btn">🎛️ 꾸미기</button>
           <button class="nb-btn nb-sec-btn nb-shop-btn" id="nb-shop-btn">🛒 상점</button>
           <button class="nb-btn nb-sec-btn" id="nb-rank-btn">🏆 랭킹</button>
           <button class="nb-btn nb-play-btn" id="nb-play-btn">▶ PLAY</button>
@@ -664,19 +657,57 @@ export class MobileHudOverlay {
     return { rows, myRank };
   }
 
+  private buildTotalLeaderboard(): {
+    rows: Array<{ rank: number; name: string; score: number; isMe: boolean; tier: string }>;
+    myRank: number;
+  } {
+    const save = this.storage.getSave();
+    const profile = this.auth.getProfile();
+    const myTotal = BUILTIN_TRACKS.reduce((acc, t) => acc + (save.highScores[t.id] || 0), 0);
+    const rivals = [
+      { name: 'SEKAI_GOD_KR', score: 2450000 },
+      { name: 'NEO_PHANTOM', score: 1980000 },
+      { name: 'SEOUL_ACE', score: 1520000 },
+      { name: 'PULSE_MASTER', score: 1180000 },
+      { name: 'CYBER_VALKYRIE', score: 890000 },
+      { name: 'DRIFT_K9', score: 620000 },
+      { name: 'STARLIGHT_07', score: 410000 },
+      { name: 'BEAT_RUNNER', score: 240000 },
+      { name: 'ROOKIE_X', score: 95000 },
+    ];
+    const combined = [
+      ...rivals.map((r) => ({ ...r, isMe: false })),
+      { name: `${profile.nickname} (나)`, score: myTotal, isMe: true },
+    ].sort((a, b) => b.score - a.score);
+    const rows = combined.slice(0, 10).map((r, i) => ({
+      rank: i + 1,
+      name: r.name,
+      score: r.score,
+      isMe: r.isMe,
+      tier: i === 0 ? 'S+' : i < 3 ? 'S' : i < 6 ? 'A' : 'B',
+    }));
+    const myRank = combined.findIndex((r) => r.isMe) + 1;
+    return { rows, myRank };
+  }
+
   private renderRankModal(): void {
     const tr = BUILTIN_TRACKS.find((t) => t.id === this.selectedTrackId) || BUILTIN_TRACKS[0];
-    const { rows, myRank } = this.buildTrackLeaderboard(tr.id);
+    const board = this.rankTab === 'TOTAL' ? this.buildTotalLeaderboard() : this.buildTrackLeaderboard(tr.id);
+    const { rows, myRank } = board;
     this.modalEl.innerHTML = `
       <div class="nb-glass nb-card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3>🏆 곡별 랭킹 보드</h3>
-          <span class="nb-badge ${tr.difficulty}">${tr.difficulty}</span>
+          <h3>🏆 랭킹 보드</h3>
+          <span class="nb-badge ${tr.difficulty}">${this.rankTab === 'TOTAL' ? '20곡 통합' : `LV.${tr.stageNo}`}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="nb-btn nb-tab ${this.rankTab === 'TRACK' ? 'active' : ''}" id="nb-rtab-track">🎵 선택 곡 TOP 10</button>
+          <button class="nb-btn nb-tab ${this.rankTab === 'TOTAL' ? 'active' : ''}" id="nb-rtab-total">👑 20스테이지 통합</button>
         </div>
         <div style="font-size:12px;color:#94a3b8;">
-          선택 곡: <strong style="color:#38bdf8;">${tr.title}</strong> · 내 순위: <strong style="color:#facc15;">#${myRank}위</strong>
+          ${this.rankTab === 'TOTAL' ? '20곡 합산 총점 랭킹' : `선택 곡: <strong style="color:#38bdf8;">ST.${String(tr.stageNo).padStart(2, '0')} ${tr.title}</strong>`} · 내 순위: <strong style="color:#facc15;">#${myRank}위</strong>
         </div>
-        <div style="display:flex;flex-direction:column;gap:5px;max-height:270px;overflow-y:auto;">
+        <div style="display:flex;flex-direction:column;gap:5px;max-height:260px;overflow-y:auto;">
           ${rows
             .map(
               (r) => `
@@ -699,6 +730,14 @@ export class MobileHudOverlay {
         <button class="nb-btn nb-sec-btn" id="nb-modal-close">닫기</button>
       </div>
     `;
+    this.modalEl.querySelector('#nb-rtab-track')!.addEventListener('click', () => {
+      this.rankTab = 'TRACK';
+      this.renderRankModal();
+    });
+    this.modalEl.querySelector('#nb-rtab-total')!.addEventListener('click', () => {
+      this.rankTab = 'TOTAL';
+      this.renderRankModal();
+    });
     this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
@@ -712,11 +751,36 @@ export class MobileHudOverlay {
   private renderSkinModal(): void {
     const save = this.storage.getSave();
     this.modalEl.innerHTML = `
-      <div class="nb-glass nb-card">
+      <div class="nb-glass nb-card" style="max-height:84vh;overflow-y:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3>🚀 사이버 기체 격납고</h3>
+          <h3>🎛️ 스테이지 꾸미기 & 테마</h3>
           <span class="nb-pill">💎 ${save.gems}</span>
         </div>
+        ${
+          this.shopNotice
+            ? `<div style="padding:7px 10px;border-radius:10px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.45);font-size:11px;font-weight:800;color:#bae6fd;">${this.shopNotice}</div>`
+            : ''
+        }
+        <div style="font-size:11px;font-weight:800;color:#facc15;">플레이 화면 주변 배치 요소 (초기: 없음 · 원하는 요소 ON/OFF)</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${STAGE_DECORS.map((d) => {
+            const owned = save.unlockedDecors.includes(d.id);
+            const on = save.equippedDecors.includes(d.id);
+            return `
+              <div class="nb-shop-row ${on ? 'vip' : ''}">
+                <div>
+                  <div style="font-size:12px;font-weight:900;">${d.icon} ${d.name}</div>
+                  <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${d.desc}</div>
+                </div>
+                <button class="nb-btn nb-buy-pill ${on ? 'gold' : ''}" data-decor="${d.id}">
+                  ${on ? '✅ 배치 중' : owned ? '배치하기' : `💎 ${d.priceGems}`}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <div style="font-size:11px;font-weight:800;color:#94a3b8;margin-top:4px;">하이웨이 컬러 테마</div>
         <div class="nb-skin-grid">
           ${BALL_SKINS.map((sk) => {
             const owned = save.unlockedSkins.includes(sk.id);
@@ -725,7 +789,7 @@ export class MobileHudOverlay {
             return `
               <button class="nb-btn nb-skin-item ${eq ? 'equipped' : ''}" data-skin="${sk.id}" data-price="${sk.priceGems}">
                 <div class="nb-swatch" style="background:${hex};color:${hex};"></div>
-                <div style="font-size:13px;font-weight:800;">${sk.name}</div>
+                <div style="font-size:12px;font-weight:800;">${sk.name}</div>
                 <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
                   ${eq ? '✅ 장착 중' : owned ? '장착하기' : `💎 ${sk.priceGems}`}
                 </div>
@@ -736,6 +800,12 @@ export class MobileHudOverlay {
         <button class="nb-btn nb-sec-btn" id="nb-modal-close">닫기</button>
       </div>
     `;
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-decor]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyOrToggleDecor(btn.dataset.decor as StageDecorId);
+        this.renderSkinModal();
+      });
+    });
     this.modalEl.querySelectorAll<HTMLButtonElement>('[data-skin]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.cb.onEquipOrBuySkin(btn.dataset.skin!, Number(btn.dataset.price));
@@ -766,10 +836,10 @@ export class MobileHudOverlay {
 
         <div class="nb-slider-row" style="margin-top:4px;">
           <div style="display:flex;justify-content:space-between;">
-            <span>👆 한 손 스와이프 감도</span>
-            <strong id="nb-sens-val">${save.swipeSensitivity.toFixed(2)}x</strong>
+            <span>⚡ 노트 낙하 속도 (SEKAI 스피드)</span>
+            <strong id="nb-sens-val">${save.noteSpeed.toFixed(1)}</strong>
           </div>
-          <input type="range" id="nb-sens-range" min="${GAME_CONFIG.MIN_SWIPE_SENSITIVITY}" max="${GAME_CONFIG.MAX_SWIPE_SENSITIVITY}" step="0.05" value="${save.swipeSensitivity}">
+          <input type="range" id="nb-sens-range" min="6.0" max="12.0" step="0.5" value="${save.noteSpeed}">
         </div>
         <button class="nb-btn nb-sec-btn" id="nb-modal-close">저장 후 닫기</button>
       </div>
@@ -787,7 +857,7 @@ export class MobileHudOverlay {
     const sensVal = this.modalEl.querySelector<HTMLElement>('#nb-sens-val')!;
     sensRange.addEventListener('input', () => {
       const v = Number(sensRange.value);
-      sensVal.textContent = `${v.toFixed(2)}x`;
+      sensVal.textContent = v.toFixed(1);
       this.cb.onSensitivityChanged(v);
     });
 
@@ -901,31 +971,33 @@ export class MobileHudOverlay {
     maxCombo: number;
     perfects: number;
     greats: number;
-    saves: number;
+    goods: number;
+    bads: number;
+    misses: number;
+    isFullCombo: boolean;
+    isAllPerfect: boolean;
     gemsEarned: number;
-    wonGhost: boolean | null;
   }): void {
     const { myRank } = this.buildTrackLeaderboard(res.trackId, res.score);
-    const titleHtml = res.cleared
-      ? `<h3 style="color:#38bdf8;">🎵 STAGE CLEAR!</h3>`
-      : `<h3 style="color:#fb7185;">⚡ RUN ENDED (중도 종료)</h3>`;
-    const ghostBanner =
-      res.wonGhost === null
-        ? ''
-        : res.wonGhost
-          ? `<div style="padding:8px;border-radius:10px;background:rgba(16,185,129,0.22);color:#34d399;font-weight:900;font-size:13px;">🏆 1v1 고스트 레이스 승리!</div>`
-          : `<div style="padding:8px;border-radius:10px;background:rgba(244,63,94,0.2);color:#fb7185;font-weight:900;font-size:13px;">👻 고스트 라이벌에게 아쉽게 패배!</div>`;
+    const titleHtml = res.isAllPerfect
+      ? `<h3 style="color:#fde047;">🌈 ALL PERFECT!</h3>`
+      : res.isFullCombo
+        ? `<h3 style="color:#f472b6;">✨ FULL COMBO!</h3>`
+        : res.cleared
+          ? `<h3 style="color:#38bdf8;">🎵 LIVE CLEAR!</h3>`
+          : `<h3 style="color:#fb7185;">💔 LIVE FAILED</h3>`;
 
     this.resultEl.innerHTML = `
       <div class="nb-glass nb-card" style="text-align:center;">
         ${titleHtml}
-        ${ghostBanner}
         <div style="font-size:38px;font-weight:900;color:#38bdf8;">${res.score.toLocaleString()}</div>
         <div style="font-size:12px;color:#facc15;font-weight:800;">🏆 현재 랭킹 #${myRank}위 · MAX COMBO ${res.maxCombo} · 획득 💎 +${res.gemsEarned}</div>
-        <div class="nb-stat-grid">
-          <div class="nb-stat-box"><div class="nb-stat-num" style="color:#38bdf8;">${res.perfects}</div><div class="nb-stat-lbl">PERFECT</div></div>
-          <div class="nb-stat-box"><div class="nb-stat-num" style="color:#a855f7;">${res.greats}</div><div class="nb-stat-lbl">GREAT</div></div>
-          <div class="nb-stat-box"><div class="nb-stat-num" style="color:#facc15;">${res.saves}</div><div class="nb-stat-lbl">SPARK SAVE</div></div>
+        <div class="nb-stat-grid" style="grid-template-columns:repeat(5,1fr);gap:4px;">
+          <div class="nb-stat-box"><div class="nb-stat-num" style="font-size:15px;color:#38bdf8;">${res.perfects}</div><div class="nb-stat-lbl">PERF</div></div>
+          <div class="nb-stat-box"><div class="nb-stat-num" style="font-size:15px;color:#f472b6;">${res.greats}</div><div class="nb-stat-lbl">GREAT</div></div>
+          <div class="nb-stat-box"><div class="nb-stat-num" style="font-size:15px;color:#34d399;">${res.goods}</div><div class="nb-stat-lbl">GOOD</div></div>
+          <div class="nb-stat-box"><div class="nb-stat-num" style="font-size:15px;color:#c084fc;">${res.bads}</div><div class="nb-stat-lbl">BAD</div></div>
+          <div class="nb-stat-box"><div class="nb-stat-num" style="font-size:15px;color:#fb7185;">${res.misses}</div><div class="nb-stat-lbl">MISS</div></div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1.5fr;gap:8px;">
           <button class="nb-btn nb-sec-btn" id="nb-res-lobby">로비로</button>

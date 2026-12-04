@@ -75,6 +75,8 @@ export class NeonLaneRenderer {
   private readonly mirrorBallGroup = new THREE.Group();
   private readonly ghostBallGroup = new THREE.Group();
   private readonly ballHalo: THREE.Sprite;
+  private readonly ballShadow: THREE.Mesh;
+  private readonly timingRing: THREE.Mesh;
   private mainBallCore!: THREE.Mesh;
   private mirrorBallCore!: THREE.Mesh;
 
@@ -335,13 +337,44 @@ export class NeonLaneRenderer {
       map: createGlowSpriteTexture(),
       color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.0,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.ballHalo = new THREE.Sprite(haloMat);
-    this.ballHalo.scale.set(1.15, 1.15, 1);
+    this.ballHalo.visible = false;
     this.scene.add(this.ballHalo);
+
+    // Crisp Ground Drop-Shadow directly under the ball so player always knows exact landing X!
+    this.ballShadow = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.42, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.85,
+        depthWrite: false,
+      })
+    );
+    this.ballShadow.rotation.x = -Math.PI * 0.5;
+    this.ballShadow.position.y = 0.03;
+    this.scene.add(this.ballShadow);
+
+    // Shrinking Beat-Timing Ring on the next target pad (closes to 1.0x at the EXACT beat!)
+    this.timingRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.86, 1.02, 32),
+      new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+      })
+    );
+    this.timingRing.rotation.x = -Math.PI * 0.5;
+    this.timingRing.position.y = 0.04;
+    this.timingRing.visible = false;
+    this.scene.add(this.timingRing);
 
     const ghostGeo = new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS * 0.96, 20, 20);
     const ghostOrb = new THREE.Mesh(
@@ -556,59 +589,14 @@ export class NeonLaneRenderer {
 
     const craft = new THREE.Group();
 
-    // Central Translucent Crystal Life Orb (shows remaining life filled inside the ball!)
+    // Central Clean Translucent Crystal Life Orb (zero distracting glare/wings/flames!)
     const lifeOrb = this.createLifeOrb(primary);
     craft.add(lifeOrb);
 
-    // Skin-specific sleek outer accents framing the life orb without obscuring it
-    if (skin.style === 'hoverboard') {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 10, 32), neonMat);
-      ring.rotation.x = Math.PI * 0.5;
-      ring.position.y = -0.34;
-      const underRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 8, 24), whiteHotMat);
-      underRing.rotation.x = Math.PI * 0.5;
-      underRing.position.y = -0.44;
-      craft.add(ring, underRing);
-    } else if (skin.style === 'valkyrie') {
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.24), neonMat);
-      wingL.position.set(-0.68, 0.04, 0.06);
-      wingL.rotation.z = 0.28;
-      wingL.rotation.y = 0.3;
-      const wingR = wingL.clone();
-      wingR.position.x = 0.68;
-      wingR.rotation.z = -0.28;
-      wingR.rotation.y = -0.3;
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.028, 8, 28), whiteHotMat);
-      halo.rotation.x = Math.PI * 0.48;
-      craft.add(wingL, wingR, halo);
-    } else if (skin.style === 'phantom') {
-      const cage = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.62, 0),
-        new THREE.MeshBasicMaterial({ color: primary, wireframe: true, transparent: true, opacity: 0.75 })
-      );
-      craft.add(cage);
-    } else {
-      // Default CYBER JET X-1: sleek glowing equator ring + swept side fins
-      const eqRing = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.028, 8, 32), neonMat);
-      eqRing.rotation.x = Math.PI * 0.5;
-      const finL = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.045, 0.26), neonMat);
-      finL.position.set(-0.62, -0.04, 0.1);
-      finL.rotation.y = 0.42;
-      const finR = finL.clone();
-      finR.position.x = 0.62;
-      finR.rotation.y = -0.42;
-      craft.add(eqRing, finL, finR);
-    }
-
-    // Twin Pulsing Plasma Jet Exhaust Cones behind the orb
-    const coneGeo = new THREE.ConeGeometry(0.085, 0.42, 10);
-    const thrL = new THREE.Mesh(coneGeo, flameMat);
-    thrL.rotation.x = Math.PI * 0.5;
-    thrL.position.set(-0.22, -0.06, 0.64);
-    const thrR = thrL.clone();
-    thrR.position.x = 0.22;
-    craft.add(thrL, thrR);
-    if (!isMirror) this.thrusters.push(thrL, thrR);
+    // Minimal crisp thin equator ring only (never blocks sightlines!)
+    const eqRing = new THREE.Mesh(new THREE.TorusGeometry(0.50, 0.022, 8, 32), neonMat);
+    eqRing.rotation.x = Math.PI * 0.5;
+    craft.add(eqRing);
 
     target.add(craft);
     if (isMirror) this.mirrorBallCore = craft as unknown as THREE.Mesh;
@@ -681,7 +669,8 @@ export class NeonLaneRenderer {
     ball: BallTransform,
     ghostPos: { x: number; y: number; z: number } | null,
     feverActive: boolean,
-    isLobby: boolean
+    isLobby: boolean,
+    nextTarget?: { x: number; z: number; progress: number } | null
   ): void {
     const nowSec = performance.now() * 0.001;
     this.beatEnergy = Math.max(0, this.beatEnergy - dtSec * 3.6);
@@ -748,9 +737,28 @@ export class NeonLaneRenderer {
       thr.scale.set(1, flameStretch, 1);
     }
 
-    this.ballHalo.position.copy(this.mainBallGroup.position);
-    const haloScale = 1.12 + this.beatEnergy * 0.25 + (feverActive ? 0.22 : 0);
-    this.ballHalo.scale.set(haloScale, haloScale, 1);
+    // Ground drop-shadow directly beneath the ball for exact X readability
+    this.ballShadow.visible = !isLobby;
+    if (!isLobby) {
+      this.ballShadow.position.set(this.mainBallGroup.position.x, 0.03, ball.z);
+      const shadowScale = Math.max(0.55, 1.15 - ball.y * 0.18);
+      this.ballShadow.scale.setScalar(shadowScale);
+    }
+
+    // Shrinking Beat-Timing Ring on the next target pad (shrinks 2.1x -> 0.95x right on beat!)
+    if (!isLobby && nextTarget) {
+      this.timingRing.visible = true;
+      this.timingRing.position.set(nextTarget.x, 0.04, nextTarget.z);
+      const u = Math.max(0, Math.min(1, nextTarget.progress));
+      const ringScale = 2.05 - u * 1.1;
+      this.timingRing.scale.setScalar(ringScale);
+      const mat = this.timingRing.material as THREE.MeshBasicMaterial;
+      mat.opacity = 0.35 + u * 0.65;
+      mat.color.setHex(u > 0.82 ? 0x34d399 : 0xfacc15);
+    } else {
+      this.timingRing.visible = false;
+    }
+
     this.ballLight.position.set(this.mainBallGroup.position.x, ballY + 1.5, ball.z + 0.8);
 
     // Ghost rival ball
@@ -784,22 +792,8 @@ export class NeonLaneRenderer {
       t.mesh.position.y = h * 0.5 - 1.25;
     }
 
-    // Luminous plasma ribbon trail
-    if (!isLobby) {
-      for (let i = this.trailPositions.length - 1; i > 0; i--) {
-        this.trailPositions[i].lerp(this.trailPositions[i - 1], 0.68);
-      }
-      this.trailPositions[0].copy(this.mainBallGroup.position);
-      for (let i = 0; i < this.trailMeshes.length; i++) {
-        const m = this.trailMeshes[i];
-        m.visible = true;
-        m.position.copy(this.trailPositions[i]);
-        const s = Math.max(0.14, 1 - i / this.trailMeshes.length);
-        m.scale.setScalar(s);
-      }
-    } else {
-      for (const m of this.trailMeshes) m.visible = false;
-    }
+    // Keep trail disabled so no glowing clutter obscures the ball or upcoming pads
+    for (const m of this.trailMeshes) m.visible = false;
 
     // Update HDR particles
     for (const p of this.particles) {

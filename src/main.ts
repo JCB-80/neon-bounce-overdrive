@@ -3,27 +3,40 @@ import {
   GAME_CONFIG,
   IAP_PRODUCTS,
   SHOP_ITEMS,
+  STAGE_DECORS,
   type GameModeId,
+  type StageDecorId,
+  type TrackSpec,
 } from './config/gameConfig';
 import { AudioMasterClock } from './core/AudioMasterClock';
 import { EventBus } from './core/EventBus';
 import { StateMachine } from './core/StateMachine';
 import { FftBeatGenerator } from './audio/FftBeatGenerator';
 import { SfxSynthesizer } from './audio/SfxSynthesizer';
-import { computeDeterministicBounce, type BeatNode } from './gameplay/BouncePhysics';
 import { FeverDirector } from './gameplay/FeverDirector';
-import { evaluateTileLanding } from './gameplay/LandingJudge';
-import { TileSpawner } from './gameplay/TileSpawner';
-import { SwipeController } from './input/SwipeController';
-import { GhostRaceMode } from './modes/GhostRaceMode';
-import { StageTourMode, type LoadedStage } from './modes/StageTourMode';
-import { NeonLaneRenderer } from './render/NeonLaneRenderer';
+import {
+  evaluateSekaiTiming,
+  generateSekaiChartFromAudio,
+  type SekaiJudgeGrade,
+  type SekaiNote,
+} from './gameplay/SekaiChart';
+import { MultiTouchLaneInput } from './input/MultiTouchLaneInput';
+import { StageTourMode } from './modes/StageTourMode';
+import { SekaiStageRenderer } from './render/SekaiStageRenderer';
 import { BillingAdapter } from './services/BillingAdapter';
 import { OfflineStorage } from './services/OfflineStorage';
 import { SocialAuthAdapter } from './services/SocialAuthAdapter';
 import { MobileHudOverlay } from './ui/MobileHudOverlay';
 
-class NeonBounceApp {
+const MAX_HP = 1000;
+
+interface ActiveSekaiStage {
+  track: TrackSpec;
+  buffer: AudioBuffer;
+  notes: SekaiNote[];
+}
+
+class NeonBounceSekaiApp {
   private readonly bus = new EventBus();
   private readonly fsm = new StateMachine(this.bus);
   private readonly storage = new OfflineStorage();
@@ -33,33 +46,30 @@ class NeonBounceApp {
   private readonly sfx: SfxSynthesizer;
   private readonly generator = new FftBeatGenerator();
   private readonly stageTour = new StageTourMode(this.generator);
-  private readonly ghostRace = new GhostRaceMode();
   private readonly fever = new FeverDirector(this.bus);
 
-  private readonly renderer: NeonLaneRenderer;
-  private readonly spawner: TileSpawner;
-  private readonly swipe: SwipeController;
+  private readonly renderer: SekaiStageRenderer;
+  private readonly input: MultiTouchLaneInput;
   private readonly hud: MobileHudOverlay;
 
-  private activeStage: LoadedStage | null = null;
+  private activeStage: ActiveSekaiStage | null = null;
   private activeMode: GameModeId = 'STAGE_TOUR';
-  private nodeCursor = 0;
 
   private score = 0;
   private combo = 0;
   private maxCombo = 0;
   private perfects = 0;
   private greats = 0;
-  private saves = 0;
-  private life: number = GAME_CONFIG.MAX_LIFE;
+  private goods = 0;
+  private bads = 0;
+  private misses = 0;
+  private hp = MAX_HP;
   private runVipShield = 0;
   private freeReviveUsed = false;
   private revivesUsed = 0;
   private endlessLap = 0;
   private baseSpeedMult = 1.0;
   private speedMult = 1.0;
-  private holdCharge = 0;
-  private holdTickAccum = 0;
   private readonly autoPlayDemo = new URLSearchParams(window.location.search).get('autoplay') === '1';
 
   // 4-Tap Bluetooth Sync Calibrator state
@@ -78,25 +88,23 @@ class NeonBounceApp {
     const hudRoot = document.getElementById('hud-root') as HTMLElement;
     const stageEl = (document.getElementById('stage-frame') || document.body) as HTMLElement;
 
-    this.renderer = new NeonLaneRenderer(canvas);
-    this.spawner = new TileSpawner(this.renderer.scene, 44);
-    this.swipe = new SwipeController(stageEl);
-    this.swipe.setSensitivity(save.swipeSensitivity);
-
-    const skin = BALL_SKINS.find((s) => s.id === save.equippedSkin) || BALL_SKINS[0];
-    this.renderer.applySkin(skin);
+    this.renderer = new SekaiStageRenderer(canvas);
+    this.input = new MultiTouchLaneInput(stageEl, {
+      onLanePress: (lane) => this.handleLanePress(lane),
+      onLaneFlick: (lane) => this.handleLaneFlick(lane),
+      onLaneRelease: (lane) => this.handleLaneRelease(lane),
+    });
 
     this.hud = new MobileHudOverlay(hudRoot, this.bus, this.storage, this.auth, {
-      onStartPlay: (trackId, mode) => this.startBuiltinRun(trackId, mode),
-      onCustomAudioSelected: (file, mode) => this.startCustomAudioRun(file, mode),
-      onEquipOrBuySkin: (skinId, price) => this.handleEquipSkin(skinId, price),
+      onStartPlay: (trackId, mode) => void this.startBuiltinRun(trackId, mode),
+      onCustomAudioSelected: () => {},
+      onEquipOrBuySkin: (skinId, price) => this.storage.unlockOrEquipSkin(skinId, price),
       onSyncOffsetChanged: (sec) => {
         this.clock.setSyncOffset(sec);
         this.storage.setSyncOffset(sec);
       },
       onSensitivityChanged: (val) => {
-        this.swipe.setSensitivity(val);
-        this.storage.setSwipeSensitivity(val);
+        this.storage.setNoteSpeed(val);
       },
       onStartCalibrateTick: () => this.startCalibrate(),
       onStopCalibrate: () => this.stopCalibrate(),
@@ -104,6 +112,7 @@ class NeonBounceApp {
       onClaimVoluntaryReward: () => this.handleClaimFreeGems(),
       onBuyIapProduct: (sku) => this.handleBuyIap(sku),
       onBuyShopItem: (itemId) => this.handleBuyShopItem(itemId),
+      onBuyOrToggleDecor: (decorId) => this.handleBuyOrToggleDecor(decorId),
       onReviveFree: () => this.resumeFromCheckpoint('FREE'),
       onReviveTicket: () => this.resumeFromCheckpoint('TICKET'),
       onReviveGems: () => this.resumeFromCheckpoint('GEMS'),
@@ -130,76 +139,52 @@ class NeonBounceApp {
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
     window.addEventListener('click', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
-
     window.addEventListener('resize', () => this.renderer.resize());
-    (window as unknown as Record<string, unknown>).__nbReadState = () => {
-      if (!this.activeStage || !this.fsm.isPlaying()) return null;
-      const nodes = this.activeStage.nodes;
-      const next = nodes[Math.min(nodes.length - 1, this.nodeCursor + 1)];
-      return {
-        ballX: this.swipe.getBallX(),
-        targetX: next.xPos,
-        isMirrorSplit: next.isMirrorSplit,
-        life: this.life,
-        score: this.score,
-        combo: this.combo,
-      };
-    };
     requestAnimationFrame((t) => this.loop(t));
   }
 
   private async startBuiltinRun(trackId: string, mode: GameModeId): Promise<void> {
     const ctx = this.clock.ensureContext();
-    const stage = await this.stageTour.loadBuiltinStage(ctx, trackId);
-    this.beginStage(stage, mode);
+    const loaded = await this.stageTour.loadBuiltinStage(ctx, trackId);
+    const notes = generateSekaiChartFromAudio(
+      loaded.buffer,
+      loaded.track.difficulty,
+      loaded.track.seed,
+      loaded.track.stageNo
+    );
+    this.beginStage({ track: loaded.track, buffer: loaded.buffer, notes }, mode);
   }
 
-  private async startCustomAudioRun(file: File, mode: GameModeId): Promise<void> {
-    try {
-      const ctx = this.clock.ensureContext();
-      const stage = await this.stageTour.loadCustomAudioFile(ctx, file, 'NORMAL');
-      this.beginStage(stage, mode);
-    } catch {
-      alert('오디오 파일을 디코딩할 수 없습니다. MP3/WAV/OGG 파일을 선택해 주세요.');
-    }
-  }
-
-  private beginStage(stage: LoadedStage, mode: GameModeId): void {
+  private beginStage(stage: ActiveSekaiStage, mode: GameModeId): void {
     this.stopCalibrate();
     this.activeStage = stage;
     this.activeMode = mode;
-    this.nodeCursor = 0;
     this.score = 0;
     this.combo = 0;
     this.maxCombo = 0;
     this.perfects = 0;
     this.greats = 0;
-    this.saves = 0;
-    this.life = GAME_CONFIG.MAX_LIFE;
+    this.goods = 0;
+    this.bads = 0;
+    this.misses = 0;
+    this.hp = MAX_HP;
     this.runVipShield = this.storage.getSave().adFreePass ? 1 : 0;
     this.freeReviveUsed = false;
     this.revivesUsed = 0;
     this.endlessLap = 0;
-    this.holdCharge = 0;
-    this.holdTickAccum = 0;
-    this.baseSpeedMult = stage.track.speedMult || GAME_CONFIG.DIFFICULTY_SPEED_MULT[stage.track.difficulty];
+    this.baseSpeedMult = stage.track.speedMult || 1.0;
     this.speedMult = this.baseSpeedMult;
 
-    for (const n of stage.nodes) n.judged = false;
-    this.fever.reset();
-    this.spawner.reset();
-    this.renderer.setLifeRatio(1, true);
-    this.renderer.setTrackTheme(stage.track.accentHex, stage.track.secondaryHex, stage.track.bgHex);
-
-    if (mode === 'GHOST_RACE') {
-      const saved = this.storage.getBestGhost(stage.track.id);
-      this.ghostRace.prepareRival(stage.nodes, saved);
+    for (const n of stage.notes) {
+      n.hit = false;
+      n.missed = false;
+      n.holding = false;
+      n.holdCompleted = false;
+      n.lastTickSec = n.timeSec;
     }
 
-    this.swipe.setBallX(0);
-    this.swipe.setEnabled(true);
-    this.renderer.resetTrail(0, GAME_CONFIG.BALL_RADIUS, 0);
-
+    this.fever.reset();
+    this.input.setEnabled(true);
     this.clock.start(stage.buffer, 0, this.speedMult);
     this.fsm.transition('PLAYING');
   }
@@ -225,8 +210,8 @@ class NeonBounceApp {
     if (!res.ok) return res.message;
     if (prod.kind === 'VIP_PASS') {
       this.storage.activateVipPass(prod.gems);
-      const vipSkin = BALL_SKINS.find((s) => s.id === 'vip_solaris');
-      if (vipSkin) this.renderer.applySkin(vipSkin);
+    } else if (prod.kind === 'CONCERT_PACK') {
+      this.storage.activateConcertPack(prod.gems);
     } else if (prod.kind === 'REMOVE_ADS') {
       this.storage.activateRemoveAds(prod.gems);
     } else {
@@ -235,6 +220,14 @@ class NeonBounceApp {
     }
     this.sfx.playFeverStart();
     return res.message;
+  }
+
+  private handleBuyOrToggleDecor(decorId: StageDecorId): string {
+    const spec = STAGE_DECORS.find((d) => d.id === decorId);
+    if (!spec) return '꾸미기 요소를 찾을 수 없습니다.';
+    const res = this.storage.buyOrToggleDecor(decorId, spec.priceGems);
+    if (res.ok) this.sfx.playFeverStart();
+    return `${spec.icon} ${spec.name}: ${res.msg}`;
   }
 
   private handleBuyShopItem(itemId: 'shield' | 'revive'): string {
@@ -251,9 +244,7 @@ class NeonBounceApp {
     if (this.revivesUsed >= GAME_CONFIG.MAX_REVIVES_PER_RUN) return;
     const isVip = this.storage.getSave().adFreePass;
     const res = await this.billing.showRewardedAd('REVIVE', isVip);
-    if (res.ok) {
-      this.resumeFromCheckpoint('AD');
-    }
+    if (res.ok) this.resumeFromCheckpoint('AD');
   }
 
   private resumeFromCheckpoint(kind: 'FREE' | 'TICKET' | 'GEMS' | 'AD'): void {
@@ -268,32 +259,25 @@ class NeonBounceApp {
       if (!this.storage.spendGems(GAME_CONFIG.REVIVE_GEM_COST)) return;
     }
     this.revivesUsed++;
-    this.life = GAME_CONFIG.MAX_LIFE;
-    this.renderer.setLifeRatio(1, true);
-    const safeIdx = Math.max(0, this.nodeCursor - 1);
-    const safeNode = this.activeStage.nodes[safeIdx];
-    this.nodeCursor = safeIdx;
-    for (let i = safeIdx; i < this.activeStage.nodes.length; i++) {
-      this.activeStage.nodes[i].judged = false;
+    this.hp = MAX_HP;
+    const resumeAt = Math.max(0, this.clock.getSongTimeSec() - 1.2);
+    for (const n of this.activeStage.notes) {
+      if (n.timeSec >= resumeAt - 0.1) {
+        n.hit = false;
+        n.missed = false;
+        n.holding = false;
+        n.holdCompleted = false;
+      }
     }
-    this.swipe.setBallX(safeNode.xPos);
-    this.swipe.setEnabled(true);
-    this.renderer.resetTrail(safeNode.xPos, GAME_CONFIG.BALL_RADIUS, safeNode.zPos);
-    this.clock.start(this.activeStage.buffer, Math.max(0, safeNode.timeSec), this.speedMult);
+    this.input.setEnabled(true);
+    this.clock.start(this.activeStage.buffer, resumeAt, this.speedMult);
     this.fsm.transition('PLAYING');
   }
 
   private finishRun(cleared = true): void {
     this.clock.stop();
-    this.swipe.setEnabled(false);
+    this.input.setEnabled(false);
 
-    let wonGhost: boolean | null = null;
-    if (this.activeMode === 'GHOST_RACE' && this.activeStage) {
-      const rival = this.ghostRace.sampleRivalAt(this.activeStage.track.durationSec);
-      if (rival) wonGhost = this.score >= rival.score;
-    }
-
-    // Balanced play-to-earn gem economy (15 ~ 65 gems per clear; VIP 2x) matching Google Play IAP value
     const diffBonus =
       this.activeStage?.track.difficulty === 'INSANE'
         ? 25
@@ -303,17 +287,17 @@ class NeonBounceApp {
             ? 12
             : 8;
     const scoreGems = Math.min(25, Math.floor(this.score / 12000));
-    const baseGems = (cleared ? 15 + diffBonus : 5) + scoreGems + (wonGhost ? 15 : 0);
+    const baseGems = (cleared ? 15 + diffBonus : 5) + scoreGems;
     const gemsEarned = this.storage.getSave().adFreePass ? baseGems * 2 : baseGems;
     this.storage.addGems(gemsEarned);
+
     const trackId = this.activeStage?.track.id ?? 'neon_pulse';
     if (this.activeStage) {
-      this.storage.recordTrackResult(
-        trackId,
-        this.score,
-        this.ghostRace.getRecordedSamples()
-      );
+      this.storage.recordTrackResult(trackId, this.score, []);
     }
+
+    const isFullCombo = cleared && this.goods === 0 && this.bads === 0 && this.misses === 0;
+    const isAllPerfect = isFullCombo && this.greats === 0;
 
     this.fsm.transition('RESULT');
     this.bus.emit('run:complete', {
@@ -323,24 +307,183 @@ class NeonBounceApp {
       maxCombo: this.maxCombo,
       perfects: this.perfects,
       greats: this.greats,
-      saves: this.saves,
+      goods: this.goods,
+      bads: this.bads,
+      misses: this.misses,
+      isFullCombo,
+      isAllPerfect,
       gemsEarned,
-      wonGhost,
     });
   }
 
   private returnToLobby(): void {
     this.clock.stop();
-    this.swipe.setEnabled(false);
-    this.spawner.reset();
+    this.input.setEnabled(false);
     this.fsm.transition('LOBBY');
   }
 
-  private handleEquipSkin(skinId: string, price: number): void {
-    if (this.storage.unlockOrEquipSkin(skinId, price)) {
-      const sk = BALL_SKINS.find((s) => s.id === skinId);
-      if (sk) this.renderer.applySkin(sk);
+  private getAvailableShields(): number {
+    return this.runVipShield + this.storage.getSave().shields;
+  }
+
+  private tryConsumeShield(): boolean {
+    if (this.runVipShield > 0) {
+      this.runVipShield--;
+      return true;
     }
+    return this.storage.consumeShield();
+  }
+
+  private findClosestNoteInLane(lane: 0 | 1 | 2, songTime: number, maxWindowSec = 0.155): SekaiNote | null {
+    if (!this.activeStage) return null;
+    let best: SekaiNote | null = null;
+    let bestDiff = maxWindowSec;
+    for (const n of this.activeStage.notes) {
+      if (n.hit || n.missed || n.lane !== lane) continue;
+      const diff = Math.abs(n.timeSec - songTime);
+      if (diff <= bestDiff) {
+        bestDiff = diff;
+        best = n;
+      }
+      if (n.timeSec > songTime + maxWindowSec) break;
+    }
+    return best;
+  }
+
+  private handleLanePress(lane: 0 | 1 | 2): void {
+    if (!this.fsm.isPlaying() || !this.activeStage) return;
+    const songTime = this.clock.getSongTimeSec();
+    const note = this.findClosestNoteInLane(lane, songTime, 0.155);
+    if (!note) return;
+
+    const signedMs = (songTime - note.timeSec) * 1000;
+    const deltaMs = Math.abs(signedMs);
+    if (note.kind === 'FLICK' && deltaMs > 65) return;
+    this.resolveNoteHit(note, signedMs);
+  }
+
+  private handleLaneFlick(lane: 0 | 1 | 2): void {
+    if (!this.fsm.isPlaying() || !this.activeStage) return;
+    const songTime = this.clock.getSongTimeSec();
+    const note = this.findClosestNoteInLane(lane, songTime, 0.165);
+    if (!note || note.kind !== 'FLICK') return;
+    const signedMs = (songTime - note.timeSec) * 1000;
+    this.resolveNoteHit(note, Math.sign(signedMs) * Math.min(Math.abs(signedMs), 40));
+  }
+
+  private handleLaneRelease(lane: 0 | 1 | 2): void {
+    if (!this.fsm.isPlaying() || !this.activeStage) return;
+    const songTime = this.clock.getSongTimeSec();
+    for (const n of this.activeStage.notes) {
+      if (n.kind === 'HOLD' && n.holding && !n.holdCompleted && n.lane === lane) {
+        if (n.endTimeSec - songTime <= 0.15) {
+          n.holding = false;
+          n.holdCompleted = true;
+          this.applyJudgment(n, 'PERFECT', 1.0, true, 5, 'EXACT');
+        } else {
+          n.holding = false;
+          n.missed = true;
+          this.applyJudgment(n, 'MISS', 0, false, -60, 'FAST');
+        }
+      }
+    }
+  }
+
+  private resolveNoteHit(note: SekaiNote, signedDeltaMs: number): void {
+    const absDeltaMs = Math.abs(signedDeltaMs);
+    const res = evaluateSekaiTiming(absDeltaMs);
+    const bias: 'EXACT' | 'FAST' | 'LATE' =
+      res.grade === 'PERFECT' ? 'EXACT' : signedDeltaMs < 0 ? 'FAST' : 'LATE';
+    note.hit = true;
+    if (note.kind === 'HOLD' && res.keepsCombo) {
+      note.holding = true;
+      note.lastTickSec = this.clock.getSongTimeSec();
+    } else if (note.kind === 'HOLD') {
+      note.missed = true;
+    }
+    this.applyJudgment(note, res.grade, res.scoreRatio, res.keepsCombo, res.hpDelta, bias);
+  }
+
+  private applyJudgment(
+    note: SekaiNote,
+    grade: SekaiJudgeGrade,
+    scoreRatio: number,
+    keepsCombo: boolean,
+    hpDelta: number,
+    timingBias: 'EXACT' | 'FAST' | 'LATE'
+  ): void {
+    if (grade === 'MISS' || grade === 'BAD') {
+      if (this.tryConsumeShield()) {
+        this.sfx.playFeverStart();
+        this.renderer.triggerHit(note.lane, 'PERFECT', true, false, 0);
+        this.bus.emit('shield:blocked', { remainShields: this.getAvailableShields() });
+        return;
+      }
+      this.combo = 0;
+      if (grade === 'BAD') this.bads++;
+      else this.misses++;
+      this.hp = Math.max(0, this.hp + hpDelta);
+      this.fever.addGauge(-20);
+      this.clock.triggerMissMuffle();
+      this.sfx.playLanding('MISS', 0, false, note.lane + 1);
+      this.renderer.triggerHit(note.lane, grade, false, false, 0);
+
+      this.bus.emit('landing:judged', {
+        grade,
+        lane: note.lane,
+        combo: 0,
+        scoreDelta: 0,
+        timingBias,
+        isCritical: note.kind === 'CRITICAL',
+        isFlick: note.kind === 'FLICK',
+        isHold: note.kind === 'HOLD',
+      });
+
+      if (this.hp <= 0) {
+        this.clock.pause();
+        this.input.setEnabled(false);
+        this.fsm.transition('REVIVE_PROMPT');
+        this.bus.emit('run:miss', {
+          canFreeRevive: !this.freeReviveUsed,
+          canReviveMore: this.revivesUsed < GAME_CONFIG.MAX_REVIVES_PER_RUN,
+          songTimeSec: this.clock.getSongTimeSec(),
+        });
+      }
+      return;
+    }
+
+    if (keepsCombo) {
+      this.combo++;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+    } else {
+      this.combo = 0;
+    }
+
+    if (grade === 'PERFECT') this.perfects++;
+    else if (grade === 'GREAT') this.greats++;
+    else this.goods++;
+
+    this.hp = Math.min(MAX_HP, this.hp + hpDelta);
+    const kindMult = note.kind === 'CRITICAL' ? 2.0 : note.kind === 'FLICK' ? 1.5 : 1.0;
+    const comboBonus = 1 + Math.min(1.0, this.combo * 0.01);
+    const scoreDelta = Math.round(300 * scoreRatio * kindMult * comboBonus * this.fever.getMultiplier());
+    this.score += scoreDelta;
+
+    this.fever.addGauge(grade === 'PERFECT' ? 10 : grade === 'GREAT' ? 6 : 2);
+    this.clock.triggerHitPunch(grade === 'PERFECT');
+    this.sfx.playLanding(grade === 'PERFECT' ? 'PERFECT' : 'GREAT', this.combo, note.kind === 'FLICK', note.lane + 1);
+    this.renderer.triggerHit(note.lane, grade, note.kind === 'CRITICAL', note.kind === 'FLICK', scoreDelta);
+
+    this.bus.emit('landing:judged', {
+      grade,
+      lane: note.lane,
+      combo: this.combo,
+      scoreDelta,
+      timingBias,
+      isCritical: note.kind === 'CRITICAL',
+      isFlick: note.kind === 'FLICK',
+      isHold: note.kind === 'HOLD',
+    });
   }
 
   private startCalibrate(): void {
@@ -382,6 +525,19 @@ class NeonBounceApp {
     return null;
   }
 
+  private getThemeColorHex(): number {
+    const eq = this.storage.getSave().equippedSkin;
+    return BALL_SKINS.find((s) => s.id === eq)?.color ?? 0x38bdf8;
+  }
+
+  private computeLiveRank(noteCount: number): { rank: 'D' | 'C' | 'B' | 'A' | 'S' | 'S+'; progress: number } {
+    const targetS = Math.max(20000, noteCount * 420);
+    const ratio = this.score / targetS;
+    const rank: 'D' | 'C' | 'B' | 'A' | 'S' | 'S+' =
+      ratio >= 1.2 ? 'S+' : ratio >= 0.92 ? 'S' : ratio >= 0.68 ? 'A' : ratio >= 0.45 ? 'B' : ratio >= 0.22 ? 'C' : 'D';
+    return { rank, progress: Math.min(1, ratio) };
+  }
+
   private loop(nowMs: number): void {
     const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
@@ -389,307 +545,135 @@ class NeonBounceApp {
     if (this.fsm.isPlaying() && this.activeStage) {
       this.updateGameplay(dtSec, this.activeStage);
     } else {
-      // Animated idle neon scene in Lobby / Modals
-      const t = nowMs * 0.001;
-      const idleBall = {
-        x: Math.sin(t * 1.4) * 1.2,
-        y: Math.abs(Math.sin(t * 3.1)) * 1.35,
-        z: 0,
-        normalizedProgress: 0,
-        dualSplitOffset: 0,
-      };
-      this.renderer.renderFrame(dtSec, idleBall, null, false, true);
+      this.renderer.renderFrame(dtSec, {
+        songTimeSec: 0,
+        notes: [],
+        heldLanes: [false, false, false],
+        noteSpeed: this.storage.getSave().noteSpeed,
+        feverActive: false,
+        combo: 0,
+        isAP: false,
+        isFC: false,
+        themeColorHex: this.getThemeColorHex(),
+        accentHex: 0x38bdf8,
+        secondaryHex: 0xa855f7,
+        equippedDecors: this.storage.getSave().equippedDecors,
+        isLobby: true,
+      });
     }
 
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private updateGameplay(dtSec: number, stage: LoadedStage): void {
-    this.swipe.updateKeyboard(dtSec);
+  private updateGameplay(dtSec: number, stage: ActiveSekaiStage): void {
     this.fever.update(dtSec);
-
     const songTime = this.clock.getSongTimeSec();
     const duration = Math.max(1, stage.track.durationSec);
 
-    // Track end handling: Stage/Ghost finishes, Endless ramps speed (1.0x -> 1.15x -> 1.30x)
     if (songTime >= duration - 0.15) {
       if (this.activeMode === 'OVERDRIVE_ENDLESS') {
         this.endlessLap++;
-        this.speedMult = Math.min(1.55, this.baseSpeedMult + this.endlessLap * 0.12);
-        this.nodeCursor = 0;
-        for (const n of stage.nodes) n.judged = false;
-        this.spawner.reset();
+        this.speedMult = Math.min(1.25, this.baseSpeedMult + this.endlessLap * 0.05);
+        for (const n of stage.notes) {
+          n.hit = false;
+          n.missed = false;
+          n.holding = false;
+          n.holdCompleted = false;
+        }
         this.clock.start(stage.buffer, 0, this.speedMult);
         this.sfx.playFeverStart();
         return;
       }
-      this.finishRun();
+      this.finishRun(true);
       return;
     }
 
-    const nodes = stage.nodes;
-    while (this.nodeCursor < nodes.length - 2 && songTime >= nodes[this.nodeCursor + 1].timeSec) {
-      const landingNode = nodes[this.nodeCursor + 1];
-      if (!landingNode.judged) {
-        if (this.autoPlayDemo) {
-          const exactX = landingNode.isMirrorSplit
-            ? Math.max(0.65, Math.abs(landingNode.xPos))
-            : landingNode.xPos;
-          this.swipe.setBallX(exactX);
+    const demoHeld: [boolean, boolean, boolean] = [false, false, false];
+    for (const n of stage.notes) {
+      if (n.missed || n.holdCompleted) continue;
+
+      // AutoPlay demo mode hits every note & holds every ribbon cleanly
+      if (this.autoPlayDemo) {
+        if (!n.hit && songTime >= n.timeSec) {
+          this.resolveNoteHit(n, 8);
         }
-        landingNode.judged = true;
-        const survived = this.evaluateNodeArrival(landingNode);
-        if (!survived) return;
+        if (n.holding) demoHeld[n.lane] = true;
       }
-      this.nodeCursor++;
-    }
 
-    const prevNode = nodes[this.nodeCursor];
-    const nextNode = nodes[Math.min(nodes.length - 1, this.nodeCursor + 1)];
-    const dualActive = prevNode.isMirrorSplit || nextNode.isMirrorSplit;
-
-    if (this.autoPlayDemo) {
-      const desiredX = nextNode.isMirrorSplit ? Math.max(0.65, Math.abs(nextNode.xPos)) : nextNode.xPos;
-      const curX = this.swipe.getBallX();
-      const nextX = curX + (desiredX - curX) * Math.min(1, dtSec * 16);
-      this.swipe.setBallX(nextX);
-    }
-
-    const ball = computeDeterministicBounce(
-      songTime,
-      prevNode,
-      nextNode,
-      this.swipe.getBallX(),
-      dualActive
-    );
-
-    this.spawner.syncVisibleWindow(
-      nodes,
-      ball.z,
-      stage.track.accentHex,
-      stage.track.secondaryHex,
-      this.fever.isActive()
-    );
-
-    // Ghost Race recording & rival sampling
-    let ghostPos: { x: number; y: number; z: number } | null = null;
-    let ghostDelta: number | null = null;
-    if (this.activeMode === 'GHOST_RACE') {
-      this.ghostRace.recordPlayerSample(songTime, ball.x, this.score);
-      const rival = this.ghostRace.sampleRivalAt(songTime);
-      if (rival) {
-        ghostPos = { x: rival.x, y: ball.y * 0.92, z: ball.z - 0.4 };
-        ghostDelta = this.score - rival.score;
-      }
-    }
-
-    // Active Long-Hold Slider & Beat-Tap Jump prompt logic!
-    const isHoldingNow = this.autoPlayDemo || this.swipe.isHolding();
-    let actionPrompt: 'NONE' | 'HOLD_SLIDE' | 'HOLD_WARNING' | 'BEAT_JUMP' = 'NONE';
-    if (ball.isRailGlide) {
-      this.clock.setHoldSustain(isHoldingNow);
-      if (isHoldingNow) {
-        actionPrompt = 'HOLD_SLIDE';
-        this.holdCharge = Math.min(1, this.holdCharge + dtSec * 1.15);
-        this.holdTickAccum += dtSec;
-        if (this.holdTickAccum >= 0.12) {
-          this.holdTickAccum = 0;
-          this.score += Math.round(24 * this.fever.getMultiplier() * this.speedMult);
-          this.fever.addGauge(1.8);
+      // Active HOLD ribbon ticking & completion
+      if (n.kind === 'HOLD' && n.holding) {
+        const laneStillHeld = this.autoPlayDemo || this.input.isLaneHeld(n.lane);
+        if (!laneStillHeld && n.endTimeSec - songTime > 0.15) {
+          n.holding = false;
+          n.missed = true;
+          this.applyJudgment(n, 'MISS', 0, false, -60, 'FAST');
+          continue;
         }
-      } else {
-        actionPrompt = 'HOLD_WARNING';
-        this.holdCharge = Math.max(0, this.holdCharge - dtSec * 1.8);
+        if (songTime >= n.endTimeSec) {
+          n.holding = false;
+          n.holdCompleted = true;
+          this.applyJudgment(n, 'PERFECT', 1.0, true, 8, 'EXACT');
+          continue;
+        }
+        if (songTime - n.lastTickSec >= 0.16) {
+          n.lastTickSec = songTime;
+          this.combo++;
+          this.maxCombo = Math.max(this.maxCombo, this.combo);
+          this.score += Math.round(90 * this.fever.getMultiplier());
+          this.fever.addGauge(2.5);
+        }
+        continue;
       }
-    } else {
-      this.holdCharge = Math.max(0, this.holdCharge - dtSec * 3.0);
-      this.holdTickAccum = 0;
-      const timeToNext = nextNode.timeSec - songTime;
-      if (nextNode.isSpring && timeToNext > 0 && timeToNext <= 0.45) {
-        actionPrompt = 'BEAT_JUMP';
+
+      // Passed judgment window (+155ms) without hit -> MISS!
+      if (!n.hit && songTime - n.timeSec > 0.155) {
+        n.missed = true;
+        this.applyJudgment(n, 'MISS', 0, false, -80, 'LATE');
+        if (!this.fsm.isPlaying()) return;
       }
     }
+
+    const heldLanes: [boolean, boolean, boolean] = this.autoPlayDemo
+      ? demoHeld
+      : this.input.getHeldLanes();
+    const liveRank = this.computeLiveRank(stage.notes.length);
+    const isFC = this.goods === 0 && this.bads === 0 && this.misses === 0;
+    const isAP = isFC && this.greats === 0;
 
     this.bus.emit('hud:update', {
       score: this.score,
+      rank: liveRank.rank,
+      rankProgress: liveRank.progress,
       combo: this.combo,
       maxCombo: this.maxCombo,
       progress: songTime / duration,
       feverGauge: this.fever.getGauge(),
       feverActive: this.fever.isActive(),
-      life: this.life,
-      maxLife: GAME_CONFIG.MAX_LIFE,
+      life: this.hp,
+      maxLife: MAX_HP,
       shields: this.getAvailableShields(),
       speedMult: this.speedMult,
-      ghostDelta,
-      actionPrompt,
-      holdCharge: this.holdCharge,
+      audioSuspended: this.clock.isAudioSuspended(),
+      ghostDelta: null,
     });
 
-    this.renderer.renderFrame(dtSec, ball, ghostPos, this.fever.isActive(), false);
-  }
-
-  private getAvailableShields(): number {
-    return this.runVipShield + this.storage.getSave().shields;
-  }
-
-  private tryConsumeShield(): boolean {
-    if (this.runVipShield > 0) {
-      this.runVipShield--;
-      return true;
-    }
-    return this.storage.consumeShield();
-  }
-
-  private evaluateNodeArrival(node: BeatNode): boolean {
-    const rawBallX = this.swipe.getBallX();
-    let hitGlitch = false;
-
-    // Check Spike Glitch dodge hazard (shield blocks it, else -12% life + combo reset!)
-    if (node.glitchX !== null && Math.abs(rawBallX - node.glitchX) < 0.72) {
-      hitGlitch = true;
-      if (this.tryConsumeShield()) {
-        this.sfx.playFeverStart();
-        this.renderer.spawnLandingBurst(node.glitchX, node.zPos, 'SPARK_SAVE', false);
-        this.bus.emit('shield:blocked', { remainShields: this.getAvailableShields() });
-      } else {
-        this.combo = 0;
-        this.life = Math.max(0, this.life - GAME_CONFIG.GLITCH_LIFE_DAMAGE);
-        this.fever.addGauge(-20);
-        this.renderer.setLifeRatio(this.life / GAME_CONFIG.MAX_LIFE);
-        this.renderer.triggerLifeDamageFlash();
-        this.clock.triggerMissMuffle();
-        this.sfx.playGlitch();
-        this.renderer.spawnGlitchBurst(node.glitchX, node.zPos);
-        this.bus.emit('glitch:hit', { x: node.glitchX, z: node.zPos });
-        if (this.life <= 0) {
-          this.clock.pause();
-          this.swipe.setEnabled(false);
-          this.fsm.transition('REVIVE_PROMPT');
-          this.bus.emit('run:miss', {
-            canFreeRevive: !this.freeReviveUsed,
-            canReviveMore: this.revivesUsed < GAME_CONFIG.MAX_REVIVES_PER_RUN,
-            songTimeSec: node.timeSec,
-          });
-          return false;
-        }
-      }
-    }
-
-    const evalX = node.isMirrorSplit ? Math.max(0.65, Math.abs(rawBallX)) : rawBallX;
-    const targetX = node.isMirrorSplit ? Math.abs(node.xPos) : node.xPos;
-    const res = evaluateTileLanding(evalX, targetX, GAME_CONFIG.TILE_HALF_WIDTH);
-
-    if (res.grade === 'MISS') {
-      if (this.tryConsumeShield()) {
-        // Neon Shield absorbs the miss completely without dropping life or combo!
-        if (!node.isMirrorSplit) this.swipe.setBallX(node.xPos);
-        this.sfx.playFeverStart();
-        this.renderer.spawnLandingBurst(node.xPos, node.zPos, 'SPARK_SAVE', false);
-        this.spawner.triggerHitAnimation(node.index, 'SPARK_SAVE');
-        this.bus.emit('shield:blocked', { remainShields: this.getAvailableShields() });
-        return true;
-      }
-
-      this.combo = 0;
-      this.life = Math.max(0, this.life - GAME_CONFIG.MISS_LIFE_DAMAGE);
-      this.fever.addGauge(res.feverDelta);
-      this.renderer.setLifeRatio(this.life / GAME_CONFIG.MAX_LIFE);
-      this.renderer.triggerLifeDamageFlash();
-      this.clock.triggerMissMuffle();
-      this.sfx.playLanding('MISS', 0, false);
-      this.renderer.spawnLandingBurst(rawBallX, node.zPos, 'MISS', false);
-      this.renderer.cameraController.triggerShake(this.life <= 0 ? 0.65 : 0.42);
-      this.spawner.triggerHitAnimation(node.index, 'MISS');
-
-      this.bus.emit('landing:judged', {
-        grade: 'MISS',
-        x: node.xPos,
-        z: node.zPos,
-        combo: 0,
-        scoreDelta: 0,
-        isSpring: node.isSpring,
-        isSplit: node.isMirrorSplit,
-        isRail: node.isRail,
-      });
-
-      if (this.life <= 0) {
-        this.clock.pause();
-        this.swipe.setEnabled(false);
-        this.fsm.transition('REVIVE_PROMPT');
-        this.bus.emit('run:miss', {
-          canFreeRevive: !this.freeReviveUsed,
-          canReviveMore: this.revivesUsed < GAME_CONFIG.MAX_REVIVES_PER_RUN,
-          songTimeSec: node.timeSec,
-        });
-        return false;
-      }
-      return true;
-    }
-
-    // Apply Spark Save gentle X nudge
-    if (res.grade === 'SPARK_SAVE' && !node.isMirrorSplit) {
-      this.swipe.setBallX(res.correctedBallX);
-    }
-
-    // Active press/hold check for SLIDE_RAIL (must hold!) & BOOST_SPRING (beat press bonus!)
-    const isHoldingNow = this.autoPlayDemo || this.swipe.isHolding();
-    const pressedOnBeat = this.autoPlayDemo || this.swipe.wasPressedWithin(340) || isHoldingNow;
-    let finalGrade = res.grade;
-    if (node.isRail && !isHoldingNow && finalGrade === 'PERFECT') {
-      // Released early on a long-hold slider -> downgrade to GREAT (no hold bonus)
-      finalGrade = 'GREAT';
-    }
-
-    this.combo++;
-    this.maxCombo = Math.max(this.maxCombo, this.combo);
-    if (finalGrade === 'PERFECT') {
-      this.perfects++;
-      if (this.life < GAME_CONFIG.MAX_LIFE) {
-        this.life = Math.min(GAME_CONFIG.MAX_LIFE, this.life + GAME_CONFIG.PERFECT_LIFE_HEAL);
-        this.renderer.setLifeRatio(this.life / GAME_CONFIG.MAX_LIFE);
-      }
-    } else if (finalGrade === 'GREAT') this.greats++;
-    else this.saves++;
-
-    const dodgedGlitch = node.glitchX !== null && !hitGlitch;
-    const gimmickMult =
-      node.isSpring
-        ? pressedOnBeat
-          ? 2.0
-          : 1.2
-        : node.isRail
-          ? isHoldingNow
-            ? 1.45
-            : 0.9
-          : 1;
-    const bonusMult = gimmickMult * this.fever.getMultiplier() * this.speedMult;
-    const dodgeBonus = dodgedGlitch ? GAME_CONFIG.DODGE_BONUS_SCORE : 0;
-    const scoreDelta =
-      Math.round((100 + Math.min(150, this.combo * 5)) * res.scoreMultiplier * bonusMult) + dodgeBonus;
-    this.score += scoreDelta;
-
-    const laneIdx = Math.max(0, Math.min(4, Math.round(((node.xPos + 2.3) / 4.6) * 4)));
-    this.fever.addGauge(res.feverDelta);
-    this.spawner.triggerHitAnimation(node.index, finalGrade);
-    this.clock.triggerHitPunch(finalGrade === 'PERFECT');
-    this.sfx.playLanding(finalGrade, this.combo, node.isSpring, laneIdx);
-    this.renderer.spawnLandingBurst(node.xPos, node.zPos, finalGrade, node.isSpring);
-    this.renderer.cameraController.triggerBeatPulse(finalGrade === 'PERFECT' ? 1.1 : 0.65);
-
-    this.bus.emit('landing:judged', {
-      grade: finalGrade,
-      x: node.xPos,
-      z: node.zPos,
+    this.renderer.renderFrame(dtSec, {
+      songTimeSec: songTime,
+      notes: stage.notes,
+      heldLanes,
+      noteSpeed: this.storage.getSave().noteSpeed,
+      feverActive: this.fever.isActive(),
       combo: this.combo,
-      scoreDelta,
-      isSpring: node.isSpring,
-      isSplit: node.isMirrorSplit,
-      isRail: node.isRail,
-      dodgedGlitch,
+      isAP,
+      isFC,
+      themeColorHex: this.getThemeColorHex(),
+      accentHex: stage.track.accentHex,
+      secondaryHex: stage.track.secondaryHex,
+      equippedDecors: this.storage.getSave().equippedDecors,
+      isLobby: false,
     });
-    return true;
   }
 }
 
-new NeonBounceApp();
+void BALL_SKINS;
+new NeonBounceSekaiApp();

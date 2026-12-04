@@ -9,6 +9,8 @@ export class AudioMasterClock {
   private musicSource: AudioBufferSourceNode | null = null;
   private activeBuffer: AudioBuffer | null = null;
   private startAudioTime = 0;
+  private smoothSongSec = 0;
+  private lastPerfMs = 0;
   private pausedOffsetSec = 0;
   private playbackRate = 1.0;
   private syncOffsetSec = 0;
@@ -29,7 +31,7 @@ export class AudioMasterClock {
       // Interactive stem-emulation chain: Filter (muffle-on-miss) -> Punch EQ (hit accent) -> Music Gain -> Master
       this.musicFilter = this.ctx.createBiquadFilter();
       this.musicFilter.type = 'lowpass';
-      this.musicFilter.frequency.value = 20000;
+      this.musicFilter.frequency.value = 18000;
       this.musicFilter.Q.value = 0.7;
 
       this.musicPunchEq = this.ctx.createBiquadFilter();
@@ -78,32 +80,33 @@ export class AudioMasterClock {
     this.playbackRate = rate;
     this.pausedOffsetSec = Math.max(0, offsetSec);
 
-    const startNow = () => {
-      if (!this.activeBuffer || this.musicSource) return;
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.playbackRate.value = rate;
-      src.connect(this.musicFilter || this.masterGain!);
-      const now = ctx.currentTime;
-      if (this.musicFilter && this.musicGain && this.musicPunchEq) {
-        this.musicFilter.frequency.cancelScheduledValues(now);
-        this.musicFilter.frequency.setValueAtTime(20000, now);
-        this.musicGain.gain.cancelScheduledValues(now);
-        this.musicGain.gain.setValueAtTime(0.92, now);
-        this.musicPunchEq.gain.cancelScheduledValues(now);
-        this.musicPunchEq.gain.setValueAtTime(0, now);
-      }
-      src.start(now, this.pausedOffsetSec);
-      this.musicSource = src;
-      this.startAudioTime = now - this.pausedOffsetSec / rate;
-      this.running = true;
-    };
-
     if (ctx.state === 'suspended') {
-      ctx.resume().then(startNow).catch(startNow);
-    } else {
-      startNow();
+      void ctx.resume().catch(() => {});
     }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = rate;
+    src.connect(this.musicFilter || this.masterGain!);
+    const now = ctx.currentTime;
+    if (this.musicFilter && this.musicGain && this.musicPunchEq) {
+      this.musicFilter.frequency.cancelScheduledValues(now);
+      this.musicFilter.frequency.setValueAtTime(18000, now);
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setValueAtTime(0.95, now);
+      this.musicPunchEq.gain.cancelScheduledValues(now);
+      this.musicPunchEq.gain.setValueAtTime(0, now);
+    }
+    src.start(now, this.pausedOffsetSec);
+    this.musicSource = src;
+    this.startAudioTime = now - this.pausedOffsetSec / rate;
+    this.smoothSongSec = this.pausedOffsetSec;
+    this.lastPerfMs = performance.now();
+    this.running = true;
+  }
+
+  isAudioSuspended(): boolean {
+    return !!this.ctx && this.ctx.state !== 'running';
   }
 
   pause(): number {
@@ -136,11 +139,29 @@ export class AudioMasterClock {
     return this.running;
   }
 
-  /** Hardware-clock synchronized song position: T_song = (T_audio - T_start) * rate - delta_sync */
+  /**
+   * High-resolution PLL-smoothed song clock:
+   * Eliminates Windows/Chrome AudioContext.currentTime ~10-20ms buffer quantization judder
+   * so falling notes move at silky-smooth 60/120/144Hz while staying locked to the audio!
+   */
   getSongTimeSec(): number {
     if (!this.running || !this.ctx) return this.pausedOffsetSec;
-    const raw = (this.ctx.currentTime - this.startAudioTime) * this.playbackRate;
-    return raw - this.syncOffsetSec;
+    const nowPerf = performance.now();
+    const dtPerf = Math.min(0.05, Math.max(0, (nowPerf - this.lastPerfMs) * 0.001));
+    this.lastPerfMs = nowPerf;
+
+    const audioTime = (this.ctx.currentTime - this.startAudioTime) * this.playbackRate;
+    this.smoothSongSec += dtPerf * this.playbackRate;
+
+    const drift = audioTime - this.smoothSongSec;
+    if (Math.abs(drift) > 0.04) {
+      // Snap only on large seek/tab-resume jump
+      this.smoothSongSec = audioTime;
+    } else {
+      // Gentle phase-lock correction (zero visible frame jump!)
+      this.smoothSongSec += drift * 0.12;
+    }
+    return this.smoothSongSec - this.syncOffsetSec;
   }
 
   /** Musical "playing the track" feedback: opens filter crystal-clear + transient presence punch on beat hit! */
@@ -148,7 +169,7 @@ export class AudioMasterClock {
     if (!this.ctx || !this.musicFilter || !this.musicGain || !this.musicPunchEq) return;
     const now = this.ctx.currentTime;
     this.musicFilter.frequency.cancelScheduledValues(now);
-    this.musicFilter.frequency.setTargetAtTime(20000, now, 0.015);
+    this.musicFilter.frequency.setTargetAtTime(18000, now, 0.015);
 
     this.musicGain.gain.cancelScheduledValues(now);
     this.musicGain.gain.setValueAtTime(isPerfect ? 1.06 : 0.98, now);
@@ -180,7 +201,7 @@ export class AudioMasterClock {
   setHoldSustain(holding: boolean): void {
     if (!this.ctx || !this.musicFilter || !this.musicGain) return;
     const now = this.ctx.currentTime;
-    this.musicFilter.frequency.setTargetAtTime(holding ? 20000 : 720, now, 0.04);
+    this.musicFilter.frequency.setTargetAtTime(holding ? 18000 : 720, now, 0.04);
     this.musicGain.gain.setTargetAtTime(holding ? 1.02 : 0.45, now, 0.04);
   }
 

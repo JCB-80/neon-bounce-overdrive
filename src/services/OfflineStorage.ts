@@ -1,4 +1,4 @@
-import { GAME_CONFIG } from '../config/gameConfig';
+import { GAME_CONFIG, type StageDecorId } from '../config/gameConfig';
 import type { GhostSample } from '../modes/GhostRaceMode';
 
 export interface PlayerSaveData {
@@ -11,8 +11,11 @@ export interface PlayerSaveData {
   freeGemDailyCount: number;
   equippedSkin: string;
   unlockedSkins: string[];
+  unlockedDecors: StageDecorId[];
+  equippedDecors: StageDecorId[];
   syncOffsetSec: number;
   swipeSensitivity: number;
+  noteSpeed: number;
   highScores: Record<string, number>;
   bestGhosts: Record<string, GhostSample[]>;
 }
@@ -46,11 +49,14 @@ export class OfflineStorage {
           freeGemDailyCount: typeof parsed.freeGemDailyCount === 'number' ? parsed.freeGemDailyCount : 0,
           equippedSkin: parsed.equippedSkin || 'cyber_core',
           unlockedSkins: Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : ['cyber_core'],
+          unlockedDecors: Array.isArray(parsed.unlockedDecors) ? parsed.unlockedDecors : [],
+          equippedDecors: Array.isArray(parsed.equippedDecors) ? parsed.equippedDecors : [],
           syncOffsetSec: typeof parsed.syncOffsetSec === 'number' ? parsed.syncOffsetSec : 0,
           swipeSensitivity:
             typeof parsed.swipeSensitivity === 'number'
               ? parsed.swipeSensitivity
               : GAME_CONFIG.DEFAULT_SWIPE_SENSITIVITY,
+          noteSpeed: typeof parsed.noteSpeed === 'number' ? parsed.noteSpeed : 9.5,
           highScores: parsed.highScores || {},
           bestGhosts: parsed.bestGhosts || {},
         };
@@ -68,8 +74,11 @@ export class OfflineStorage {
       freeGemDailyCount: 0,
       equippedSkin: 'cyber_core',
       unlockedSkins: ['cyber_core'],
+      unlockedDecors: [],
+      equippedDecors: [],
       syncOffsetSec: 0,
       swipeSensitivity: GAME_CONFIG.DEFAULT_SWIPE_SENSITIVITY,
+      noteSpeed: 9.5,
       highScores: {},
       bestGhosts: {},
     };
@@ -115,7 +124,43 @@ export class OfflineStorage {
       this.data.unlockedSkins.push('vip_solaris');
     }
     this.data.equippedSkin = 'vip_solaris';
+    this.unlockAndEquipDecors(['woofer_speaker', 'club_spotlights']);
     this.persist();
+  }
+
+  activateConcertPack(bonusGems = 200): void {
+    this.data.gems += bonusGems;
+    this.unlockAndEquipDecors(['woofer_speaker', 'club_spotlights', 'side_equalizer']);
+    this.persist();
+  }
+
+  private unlockAndEquipDecors(ids: StageDecorId[]): void {
+    for (const id of ids) {
+      if (!this.data.unlockedDecors.includes(id)) this.data.unlockedDecors.push(id);
+      if (!this.data.equippedDecors.includes(id)) this.data.equippedDecors.push(id);
+    }
+  }
+
+  buyOrToggleDecor(id: StageDecorId, priceGems: number): { ok: boolean; msg: string } {
+    if (this.data.unlockedDecors.includes(id)) {
+      const idx = this.data.equippedDecors.indexOf(id);
+      if (idx >= 0) {
+        this.data.equippedDecors.splice(idx, 1);
+        this.persist();
+        return { ok: true, msg: '배치를 해제했습니다.' };
+      }
+      this.data.equippedDecors.push(id);
+      this.persist();
+      return { ok: true, msg: '스테이지 주변에 배치했습니다!' };
+    }
+    if (this.data.gems < priceGems) {
+      return { ok: false, msg: `젬이 부족합니다! (필요: 💎 ${priceGems})` };
+    }
+    this.data.gems -= priceGems;
+    this.data.unlockedDecors.push(id);
+    this.data.equippedDecors.push(id);
+    this.persist();
+    return { ok: true, msg: '구매 및 스테이지 배치 완료!' };
   }
 
   addShields(qty: number): void {
@@ -190,6 +235,11 @@ export class OfflineStorage {
 
   setSwipeSensitivity(v: number): void {
     this.data.swipeSensitivity = v;
+    this.persist();
+  }
+
+  setNoteSpeed(v: number): void {
+    this.data.noteSpeed = Math.max(6.0, Math.min(12.0, v));
     this.persist();
   }
 

@@ -409,11 +409,8 @@ export class TileSpawner {
     (vis.rippleMesh.material as THREE.MeshBasicMaterial).color.setHex(ringColor);
     (vis.rippleMesh.material as THREE.MeshBasicMaterial).opacity = 1;
     vis.rippleMesh.visible = true;
-    vis.beamMesh.position.set(vis.mainMesh.position.x, 3.25, 0);
-    vis.beamMesh.scale.set(1, 0.5, 1);
-    (vis.beamMesh.material as THREE.MeshBasicMaterial).color.setHex(ringColor);
-    (vis.beamMesh.material as THREE.MeshBasicMaterial).opacity = grade === 'MISS' ? 0 : 0.48;
-    vis.beamMesh.visible = grade !== 'MISS';
+    // Keep vertical beam hidden so it never blocks upcoming pads
+    vis.beamMesh.visible = false;
     vis.rippleLife = 1.0;
   }
 

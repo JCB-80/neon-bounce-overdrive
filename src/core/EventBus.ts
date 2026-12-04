@@ -1,25 +1,24 @@
-import type { JudgeGrade } from '../gameplay/LandingJudge';
+import type { SekaiJudgeGrade } from '../gameplay/SekaiChart';
 import type { GameStateId } from './StateMachine';
 
 export interface GameEventMap {
   'state:changed': { from: GameStateId; to: GameStateId };
   'landing:judged': {
-    grade: JudgeGrade;
-    x: number;
-    z: number;
+    grade: SekaiJudgeGrade;
+    lane: number;
     combo: number;
     scoreDelta: number;
-    isSpring: boolean;
-    isSplit: boolean;
-    isRail: boolean;
-    dodgedGlitch?: boolean;
+    timingBias: 'EXACT' | 'FAST' | 'LATE';
+    isCritical: boolean;
+    isFlick: boolean;
+    isHold: boolean;
   };
-  'glitch:hit': { x: number; z: number };
   'shield:blocked': { remainShields: number };
   'fever:changed': { active: boolean; gauge: number; multiplier: number };
-  'beat:pulse': { intensity: number };
   'hud:update': {
     score: number;
+    rank: 'D' | 'C' | 'B' | 'A' | 'S' | 'S+';
+    rankProgress: number;
     combo: number;
     maxCombo: number;
     progress: number;
@@ -29,9 +28,8 @@ export interface GameEventMap {
     maxLife: number;
     shields: number;
     speedMult: number;
+    audioSuspended: boolean;
     ghostDelta: number | null;
-    actionPrompt: 'NONE' | 'HOLD_SLIDE' | 'HOLD_WARNING' | 'BEAT_JUMP';
-    holdCharge: number;
   };
   'run:miss': { canFreeRevive: boolean; canReviveMore: boolean; songTimeSec: number };
   'run:complete': {
@@ -41,9 +39,12 @@ export interface GameEventMap {
     maxCombo: number;
     perfects: number;
     greats: number;
-    saves: number;
+    goods: number;
+    bads: number;
+    misses: number;
+    isFullCombo: boolean;
+    isAllPerfect: boolean;
     gemsEarned: number;
-    wonGhost: boolean | null;
   };
 }
 
