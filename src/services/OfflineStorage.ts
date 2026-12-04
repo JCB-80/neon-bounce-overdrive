@@ -4,6 +4,11 @@ import type { GhostSample } from '../modes/GhostRaceMode';
 export interface PlayerSaveData {
   gems: number;
   adFreePass: boolean;
+  shields: number;
+  reviveTickets: number;
+  lastFreeGemMs: number;
+  freeGemDateKey: string;
+  freeGemDailyCount: number;
   equippedSkin: string;
   unlockedSkins: string[];
   syncOffsetSec: number;
@@ -13,6 +18,11 @@ export interface PlayerSaveData {
 }
 
 const STORAGE_KEY = 'neon_bounce_overdrive_save_v1';
+
+function todayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
 
 export class OfflineStorage {
   private data: PlayerSaveData;
@@ -29,6 +39,11 @@ export class OfflineStorage {
         return {
           gems: typeof parsed.gems === 'number' ? parsed.gems : 120,
           adFreePass: !!parsed.adFreePass,
+          shields: typeof parsed.shields === 'number' ? parsed.shields : 1,
+          reviveTickets: typeof parsed.reviveTickets === 'number' ? parsed.reviveTickets : 1,
+          lastFreeGemMs: typeof parsed.lastFreeGemMs === 'number' ? parsed.lastFreeGemMs : 0,
+          freeGemDateKey: typeof parsed.freeGemDateKey === 'string' ? parsed.freeGemDateKey : todayKey(),
+          freeGemDailyCount: typeof parsed.freeGemDailyCount === 'number' ? parsed.freeGemDailyCount : 0,
           equippedSkin: parsed.equippedSkin || 'cyber_core',
           unlockedSkins: Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : ['cyber_core'],
           syncOffsetSec: typeof parsed.syncOffsetSec === 'number' ? parsed.syncOffsetSec : 0,
@@ -46,6 +61,11 @@ export class OfflineStorage {
     return {
       gems: 120,
       adFreePass: false,
+      shields: 1,
+      reviveTickets: 1,
+      lastFreeGemMs: 0,
+      freeGemDateKey: todayKey(),
+      freeGemDailyCount: 0,
       equippedSkin: 'cyber_core',
       unlockedSkins: ['cyber_core'],
       syncOffsetSec: 0,
@@ -71,6 +91,82 @@ export class OfflineStorage {
     this.data.gems = Math.max(0, this.data.gems + amount);
     this.persist();
     return this.data.gems;
+  }
+
+  spendGems(amount: number): boolean {
+    if (this.data.gems < amount) return false;
+    this.data.gems -= amount;
+    this.persist();
+    return true;
+  }
+
+  activateRemoveAds(bonusGems = 100): void {
+    this.data.adFreePass = true;
+    this.data.gems += bonusGems;
+    this.persist();
+  }
+
+  activateVipPass(bonusGems = 500): void {
+    this.data.adFreePass = true;
+    this.data.gems += bonusGems;
+    this.data.shields += 3;
+    this.data.reviveTickets += 3;
+    if (!this.data.unlockedSkins.includes('vip_solaris')) {
+      this.data.unlockedSkins.push('vip_solaris');
+    }
+    this.data.equippedSkin = 'vip_solaris';
+    this.persist();
+  }
+
+  addShields(qty: number): void {
+    this.data.shields = Math.max(0, this.data.shields + qty);
+    this.persist();
+  }
+
+  buyConsumable(kind: 'shield' | 'revive', priceGems: number, qty = 1): boolean {
+    if (this.data.gems < priceGems) return false;
+    this.data.gems -= priceGems;
+    if (kind === 'shield') this.data.shields += qty;
+    else this.data.reviveTickets += qty;
+    this.persist();
+    return true;
+  }
+
+  consumeShield(): boolean {
+    if (this.data.shields <= 0) return false;
+    this.data.shields--;
+    this.persist();
+    return true;
+  }
+
+  consumeReviveTicket(): boolean {
+    if (this.data.reviveTickets <= 0) return false;
+    this.data.reviveTickets--;
+    this.persist();
+    return true;
+  }
+
+  getFreeGemStatus(): { ok: boolean; remainSec: number; remainToday: number } {
+    const today = todayKey();
+    if (this.data.freeGemDateKey !== today) {
+      this.data.freeGemDateKey = today;
+      this.data.freeGemDailyCount = 0;
+      this.persist();
+    }
+    const remainToday = Math.max(0, GAME_CONFIG.FREE_GEM_DAILY_LIMIT - this.data.freeGemDailyCount);
+    const elapsedSec = (Date.now() - this.data.lastFreeGemMs) / 1000;
+    const remainSec = Math.max(0, Math.ceil(GAME_CONFIG.FREE_GEM_COOLDOWN_SEC - elapsedSec));
+    return { ok: remainToday > 0 && remainSec <= 0, remainSec, remainToday };
+  }
+
+  claimFreeGemReward(): boolean {
+    const st = this.getFreeGemStatus();
+    if (!st.ok) return false;
+    this.data.gems += GAME_CONFIG.FREE_GEM_REWARD_AMOUNT;
+    this.data.freeGemDailyCount++;
+    this.data.lastFreeGemMs = Date.now();
+    this.persist();
+    return true;
   }
 
   unlockOrEquipSkin(skinId: string, price: number): boolean {

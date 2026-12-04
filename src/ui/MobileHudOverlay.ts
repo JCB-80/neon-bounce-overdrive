@@ -2,6 +2,8 @@ import {
   BALL_SKINS,
   BUILTIN_TRACKS,
   GAME_CONFIG,
+  IAP_PRODUCTS,
+  SHOP_ITEMS,
   type GameModeId,
   type TrackSpec,
 } from '../config/gameConfig';
@@ -20,9 +22,13 @@ export interface HudCallbacks {
   onStartCalibrateTick: () => void;
   onStopCalibrate: () => void;
   onCalibrateTap: () => number | null;
-  onClaimVoluntaryReward: () => void;
+  onClaimVoluntaryReward: () => Promise<void> | void;
+  onBuyIapProduct: (sku: string) => Promise<string>;
+  onBuyShopItem: (itemId: 'shield' | 'revive') => string;
   onReviveFree: () => void;
-  onReviveVoluntaryAd: () => void;
+  onReviveTicket: () => void;
+  onReviveGems: () => void;
+  onReviveVoluntaryAd: () => Promise<void> | void;
   onGiveUpToResult: () => void;
   onReturnLobby: () => void;
   onPlayAgain: () => void;
@@ -31,7 +37,8 @@ export interface HudCallbacks {
 export class MobileHudOverlay {
   private selectedMode: GameModeId = 'STAGE_TOUR';
   private selectedTrackId: string = BUILTIN_TRACKS[0].id;
-  private activeModal: 'NONE' | 'SKIN' | 'SETTINGS' | 'AUTH' | 'RANK' = 'NONE';
+  private activeModal: 'NONE' | 'SKIN' | 'SHOP' | 'SETTINGS' | 'AUTH' | 'RANK' = 'NONE';
+  private shopNotice = '';
   private judgeTimer = 0;
 
   private lobbyEl!: HTMLDivElement;
@@ -39,7 +46,6 @@ export class MobileHudOverlay {
   private modalEl!: HTMLDivElement;
   private reviveEl!: HTMLDivElement;
   private resultEl!: HTMLDivElement;
-  private fileInput!: HTMLInputElement;
 
   private scoreValEl!: HTMLElement;
   private comboValEl!: HTMLElement;
@@ -47,8 +53,13 @@ export class MobileHudOverlay {
   private progressFillEl!: HTMLElement;
   private feverFillEl!: HTMLElement;
   private feverLabelEl!: HTMLElement;
+  private lifeFillEl!: HTMLElement;
+  private lifeLabelEl!: HTMLElement;
   private ghostPillEl!: HTMLElement;
   private speedPillEl!: HTMLElement;
+  private shieldPillEl!: HTMLElement;
+  private actionBannerEl!: HTMLElement;
+  private holdFillEl!: HTMLElement;
   private swipeHintEl!: HTMLElement;
 
   constructor(
@@ -81,19 +92,38 @@ export class MobileHudOverlay {
       .nb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
       .nb-tab { padding: 8px 4px; border-radius: 12px; font-size: 11px; font-weight: 800; color: #94a3b8; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.2); }
       .nb-tab.active { color: #0f172a; background: linear-gradient(135deg,#38bdf8,#818cf8); border-color: transparent; box-shadow: 0 0 18px rgba(56,189,248,0.45); }
-      .nb-tracks { pointer-events: auto; flex: 1; overflow-y: auto; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
-      .nb-track { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border-radius: 14px; background: rgba(15,23,42,0.76); border: 1px solid rgba(148,163,184,0.22); text-align: left; color: #f8fafc; }
+      .nb-tracks { pointer-events: auto; flex: 1; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: rgba(56,189,248,0.55) transparent; }
+      .nb-tracks::-webkit-scrollbar { width: 4px; }
+      .nb-tracks::-webkit-scrollbar-thumb { background: rgba(56,189,248,0.55); border-radius: 99px; }
+      .nb-scroll-hint { text-align: center; font-size: 10px; font-weight: 800; color: #7dd3fc; padding: 6px 8px; border-radius: 10px; background: rgba(15,23,42,0.65); border: 1px dashed rgba(56,189,248,0.35); }
+      .nb-track { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border-radius: 14px; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.22); text-align: left; color: #f8fafc; flex-shrink: 0; }
       .nb-track.selected { border-color: #38bdf8; background: rgba(14,116,144,0.34); box-shadow: 0 0 18px rgba(56,189,248,0.3); }
-      .nb-track-title { font-size: 14px; font-weight: 800; }
+      .nb-track-title { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+      .nb-stage-tag { font-size: 10px; font-weight: 900; color: #38bdf8; background: rgba(56,189,248,0.16); padding: 2px 6px; border-radius: 6px; }
       .nb-track-meta { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 999px; }
+      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 999px; flex-shrink: 0; }
       .nb-badge.EASY { background: rgba(16,185,129,0.22); color: #34d399; }
       .nb-badge.NORMAL { background: rgba(56,189,248,0.22); color: #38bdf8; }
       .nb-badge.HARD { background: rgba(244,63,94,0.25); color: #fb7185; }
+      .nb-badge.INSANE { background: linear-gradient(135deg, rgba(244,63,94,0.42), rgba(250,204,21,0.35)); color: #fde047; border: 1px solid rgba(244,63,94,0.6); }
+      .nb-lobby-rank { pointer-events: auto; margin-bottom: 8px; padding: 9px 11px; border-radius: 14px; background: rgba(10,16,38,0.82); border: 1px solid rgba(56,189,248,0.35); cursor: pointer; }
+      .nb-lr-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 900; color: #facc15; margin-bottom: 6px; }
+      .nb-lr-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+      .nb-lr-chip { padding: 5px 6px; border-radius: 9px; background: rgba(30,41,59,0.72); border: 1px solid rgba(148,163,184,0.18); font-size: 10px; overflow: hidden; }
+      .nb-lr-chip.me { background: rgba(56,189,248,0.22); border-color: #38bdf8; }
+      .nb-lr-name { font-weight: 800; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .nb-lr-score { font-weight: 900; color: #38bdf8; margin-top: 1px; }
+      .nb-lr-me-bar { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(148,163,184,0.18); display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; color: #bae6fd; }
       .nb-mp3-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, rgba(236,72,153,0.25), rgba(56,189,248,0.25)); border: 1px dashed rgba(244,114,182,0.7); color: #fdf2f8; font-weight: 800; font-size: 13px; }
-      .nb-cta-row { display: grid; grid-template-columns: 0.9fr 0.9fr 1.5fr; gap: 6px; }
-      .nb-play-btn { padding: 14px 10px; border-radius: 16px; background: linear-gradient(135deg,#38bdf8,#a855f7); color: #fff; font-size: 16px; font-weight: 900; letter-spacing: 0.5px; box-shadow: 0 8px 28px rgba(56,189,248,0.45); }
-      .nb-sec-btn { padding: 13px 6px; border-radius: 16px; background: rgba(30,41,59,0.88); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.3); font-size: 12px; font-weight: 800; }
+      .nb-cta-row { display: grid; grid-template-columns: 0.78fr 0.78fr 0.78fr 1.38fr; gap: 5px; }
+      .nb-play-btn { padding: 14px 8px; border-radius: 16px; background: linear-gradient(135deg,#38bdf8,#a855f7); color: #fff; font-size: 15px; font-weight: 900; letter-spacing: 0.5px; box-shadow: 0 8px 28px rgba(56,189,248,0.45); }
+      .nb-sec-btn { padding: 13px 4px; border-radius: 14px; background: rgba(30,41,59,0.88); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.3); font-size: 11px; font-weight: 800; }
+      .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.22), rgba(244,63,94,0.22)); border-color: rgba(250,204,21,0.55); color: #fef08a; }
+      .nb-shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px; border-radius: 12px; background: rgba(30,41,59,0.78); border: 1px solid rgba(148,163,184,0.22); text-align: left; }
+      .nb-shop-row.vip { background: linear-gradient(135deg, rgba(250,204,21,0.2), rgba(244,63,94,0.18)); border-color: rgba(250,204,21,0.65); }
+      .nb-buy-pill { padding: 7px 11px; border-radius: 10px; background: linear-gradient(135deg,#38bdf8,#818cf8); color: #0f172a; font-size: 11px; font-weight: 900; white-space: nowrap; flex-shrink: 0; }
+      .nb-buy-pill.gold { background: linear-gradient(135deg,#facc15,#f97316); color: #0f172a; }
+      .nb-shield-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(56,189,248,0.24); border: 1px solid rgba(56,189,248,0.6); color: #bae6fd; }
       .nb-reward-strip { margin-top: 8px; width: 100%; padding: 9px; border-radius: 12px; background: rgba(250,204,21,0.14); border: 1px solid rgba(250,204,21,0.45); color: #fde047; font-size: 11px; font-weight: 800; }
       /* In-game HUD */
       .nb-ingame { justify-content: space-between; padding: max(26px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); }
@@ -106,11 +136,19 @@ export class MobileHudOverlay {
       .nb-fever-label { font-size: 10px; font-weight: 900; color: #38bdf8; text-align: right; margin-bottom: 4px; }
       .nb-fever-bar { height: 8px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.45); overflow: hidden; }
       .nb-fever-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); }
+      .nb-life-label { font-size: 10px; font-weight: 900; color: #34d399; text-align: right; margin: 5px 0 3px; }
+      .nb-life-bar { height: 7px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(52,211,153,0.45); overflow: hidden; }
+      .nb-life-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#38bdf8,#34d399); transition: width .18s ease-out, background .2s; }
       .nb-judge { align-self: center; font-size: 30px; font-weight: 900; letter-spacing: 2px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
       .nb-judge.show { opacity: 1; transform: scale(1.12) translateY(0); }
       .nb-mode-pills { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
       .nb-ghost-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(168,85,247,0.28); border: 1px solid rgba(192,132,252,0.55); color: #f3e8ff; }
       .nb-speed-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(250,204,21,0.22); border: 1px solid rgba(250,204,21,0.6); color: #fef08a; }
+      .nb-action-banner { align-self: center; min-width: 190px; padding: 7px 14px; border-radius: 14px; background: rgba(15,23,42,0.82); border: 1.5px solid #c084fc; text-align: center; font-size: 12px; font-weight: 900; color: #f5d0fe; box-shadow: 0 0 18px rgba(192,132,252,0.45); }
+      .nb-action-banner.warn { border-color: #fb7185; color: #fda4af; box-shadow: 0 0 18px rgba(244,63,94,0.5); }
+      .nb-action-banner.jump { border-color: #facc15; color: #fef08a; box-shadow: 0 0 18px rgba(250,204,21,0.55); }
+      .nb-hold-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; margin-top: 5px; }
+      .nb-hold-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#c084fc,#38bdf8,#facc15); transition: width .06s linear; }
       .nb-swipe-hint { align-self: center; padding: 8px 16px; border-radius: 999px; background: rgba(15,23,42,0.65); border: 1px solid rgba(56,189,248,0.3); font-size: 11px; font-weight: 700; color: #bae6fd; margin-bottom: 22px; }
       /* Modal Backdrop */
       .nb-modal-bg { pointer-events: auto; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 18px; z-index: 20; }
@@ -133,19 +171,6 @@ export class MobileHudOverlay {
   private buildDom(): void {
     this.root.innerHTML = '';
 
-    this.fileInput = document.createElement('input');
-    this.fileInput.type = 'file';
-    this.fileInput.accept = 'audio/*,.mp3,.wav,.ogg,.m4a';
-    this.fileInput.style.display = 'none';
-    this.fileInput.addEventListener('change', () => {
-      const f = this.fileInput.files?.[0];
-      if (f) {
-        this.cb.onCustomAudioSelected(f, this.selectedMode);
-        this.fileInput.value = '';
-      }
-    });
-    this.root.appendChild(this.fileInput);
-
     this.lobbyEl = document.createElement('div');
     this.lobbyEl.className = 'nb-layer nb-lobby';
     this.root.appendChild(this.lobbyEl);
@@ -164,6 +189,8 @@ export class MobileHudOverlay {
             <div class="nb-fever-wrap">
               <div class="nb-fever-label" id="nb-fever-label">FEVER 0%</div>
               <div class="nb-fever-bar"><div class="nb-fever-fill" id="nb-fever-fill"></div></div>
+              <div class="nb-life-label" id="nb-life-label">♥ LIFE 100%</div>
+              <div class="nb-life-bar"><div class="nb-life-fill" id="nb-life-fill"></div></div>
             </div>
             <button class="nb-btn nb-pill" id="nb-exit-btn">✕</button>
           </div>
@@ -171,10 +198,15 @@ export class MobileHudOverlay {
         <div class="nb-mode-pills">
           <div class="nb-ghost-pill nb-hidden" id="nb-ghost-pill"></div>
           <div class="nb-speed-pill nb-hidden" id="nb-speed-pill"></div>
+          <div class="nb-shield-pill nb-hidden" id="nb-shield-pill"></div>
         </div>
       </div>
       <div class="nb-judge" id="nb-judge">PERFECT!</div>
-      <div class="nb-swipe-hint" id="nb-swipe-hint">◀ 한 손 스와이프 · 시야 160px 확보 ▶</div>
+      <div class="nb-action-banner nb-hidden" id="nb-action-banner">
+        <div id="nb-action-text">〰️ HOLD! 길게 누르며 슬라이드</div>
+        <div class="nb-hold-bar"><div class="nb-hold-fill" id="nb-hold-fill"></div></div>
+      </div>
+      <div class="nb-swipe-hint" id="nb-swipe-hint">◀ 드래그 · 〰️ 슬라이더 길게 누르기(Space) ▶</div>
     `;
     this.root.appendChild(this.ingameEl);
 
@@ -184,8 +216,13 @@ export class MobileHudOverlay {
     this.progressFillEl = this.ingameEl.querySelector('#nb-prog-fill')!;
     this.feverFillEl = this.ingameEl.querySelector('#nb-fever-fill')!;
     this.feverLabelEl = this.ingameEl.querySelector('#nb-fever-label')!;
+    this.lifeFillEl = this.ingameEl.querySelector('#nb-life-fill')!;
+    this.lifeLabelEl = this.ingameEl.querySelector('#nb-life-label')!;
     this.ghostPillEl = this.ingameEl.querySelector('#nb-ghost-pill')!;
     this.speedPillEl = this.ingameEl.querySelector('#nb-speed-pill')!;
+    this.shieldPillEl = this.ingameEl.querySelector('#nb-shield-pill')!;
+    this.actionBannerEl = this.ingameEl.querySelector('#nb-action-banner')!;
+    this.holdFillEl = this.ingameEl.querySelector('#nb-hold-fill')!;
     this.swipeHintEl = this.ingameEl.querySelector('#nb-swipe-hint')!;
     this.ingameEl.querySelector('#nb-exit-btn')!.addEventListener('click', () => {
       this.cb.onReturnLobby();
@@ -207,13 +244,45 @@ export class MobileHudOverlay {
   private bindBus(): void {
     this.bus.on('state:changed', ({ to }) => this.applyState(to));
 
+    let lastHudDrawMs = 0;
+    let lastScore = -1;
+    let lastCombo = -1;
+    let lastLifePct = -1;
     this.bus.on('hud:update', (u) => {
-      this.scoreValEl.textContent = u.score.toLocaleString();
-      this.comboValEl.textContent = u.combo > 1 ? `${u.combo} COMBO` : 'READY';
+      const now = performance.now();
+      const lifePct = Math.round(Math.min(100, Math.max(0, (u.life / Math.max(1, u.maxLife)) * 100)));
+      const importantChange = u.score !== lastScore || u.combo !== lastCombo || lifePct !== lastLifePct;
+      if (!importantChange && now - lastHudDrawMs < 55) return;
+      lastHudDrawMs = now;
+
+      if (u.score !== lastScore) {
+        lastScore = u.score;
+        this.scoreValEl.textContent = u.score.toLocaleString();
+      }
+      if (u.combo !== lastCombo) {
+        lastCombo = u.combo;
+        this.comboValEl.textContent = u.combo > 1 ? `${u.combo} COMBO` : 'READY';
+      }
       this.progressFillEl.style.width = `${Math.min(100, Math.max(0, u.progress * 100)).toFixed(1)}%`;
       this.feverFillEl.style.width = `${Math.min(100, Math.max(0, u.feverGauge)).toFixed(0)}%`;
       this.feverLabelEl.textContent = u.feverActive ? '⚡ OVERDRIVE 2X!' : `FEVER ${Math.round(u.feverGauge)}%`;
       this.feverLabelEl.style.color = u.feverActive ? '#facc15' : '#38bdf8';
+
+      if (lifePct !== lastLifePct) {
+        lastLifePct = lifePct;
+        this.lifeFillEl.style.width = `${lifePct}%`;
+        this.lifeLabelEl.textContent = `♥ LIFE ${lifePct}%`;
+        if (lifePct <= 25) {
+          this.lifeLabelEl.style.color = '#fb7185';
+          this.lifeFillEl.style.background = 'linear-gradient(90deg,#f43f5e,#fb7185)';
+        } else if (lifePct <= 50) {
+          this.lifeLabelEl.style.color = '#facc15';
+          this.lifeFillEl.style.background = 'linear-gradient(90deg,#f59e0b,#facc15)';
+        } else {
+          this.lifeLabelEl.style.color = '#34d399';
+          this.lifeFillEl.style.background = 'linear-gradient(90deg,#38bdf8,#34d399)';
+        }
+      }
 
       if (u.ghostDelta !== null) {
         this.ghostPillEl.classList.remove('nb-hidden');
@@ -230,6 +299,29 @@ export class MobileHudOverlay {
         this.speedPillEl.classList.add('nb-hidden');
       }
 
+      if (u.shields > 0) {
+        this.shieldPillEl.classList.remove('nb-hidden');
+        this.shieldPillEl.textContent = `🛡️ x${u.shields}`;
+      } else {
+        this.shieldPillEl.classList.add('nb-hidden');
+      }
+
+      if (u.actionPrompt === 'HOLD_SLIDE') {
+        this.actionBannerEl.className = 'nb-action-banner';
+        this.actionBannerEl.querySelector('#nb-action-text')!.textContent = '〰️ HOLD! 길게 누르며 슬라이드 중';
+        this.holdFillEl.style.width = `${Math.round(u.holdCharge * 100)}%`;
+      } else if (u.actionPrompt === 'HOLD_WARNING') {
+        this.actionBannerEl.className = 'nb-action-banner warn';
+        this.actionBannerEl.querySelector('#nb-action-text')!.textContent = '⚠️ 꾹 누르고 있으세요! (터치/Space)';
+        this.holdFillEl.style.width = `${Math.round(u.holdCharge * 100)}%`;
+      } else if (u.actionPrompt === 'BEAT_JUMP') {
+        this.actionBannerEl.className = 'nb-action-banner jump';
+        this.actionBannerEl.querySelector('#nb-action-text')!.textContent = '🚀 BEAT TAP! 점프대 타이밍 터치!';
+        this.holdFillEl.style.width = '100%';
+      } else {
+        this.actionBannerEl.classList.add('nb-hidden');
+      }
+
       if (u.progress > 0.08) {
         this.swipeHintEl.style.opacity = '0';
       } else {
@@ -237,19 +329,27 @@ export class MobileHudOverlay {
       }
     });
 
-    this.bus.on('landing:judged', ({ grade, isSpring, isSplit }) => {
+    this.bus.on('landing:judged', ({ grade, isSpring, isSplit, isRail, dodgedGlitch }) => {
       const label =
         grade === 'PERFECT'
           ? isSpring
-            ? '🚀 BOOST PERFECT!'
+            ? '🚀 BOOST JUMP!'
             : isSplit
               ? '✨ TWIN PERFECT!'
-              : 'PERFECT!'
+              : isRail
+                ? '〰️ PERFECT SLIDE!'
+                : dodgedGlitch
+                  ? '⚡ DODGE PERFECT!'
+                  : 'PERFECT!'
           : grade === 'GREAT'
-            ? 'GREAT'
+            ? isRail
+              ? '〰️ SLIDE!'
+              : dodgedGlitch
+                ? '⚡ DODGE +150!'
+                : 'GREAT'
             : grade === 'SPARK_SAVE'
               ? '⚡ SPARK SAVE!'
-              : 'MISS!';
+              : `💔 MISS! -${GAME_CONFIG.MISS_LIFE_DAMAGE}%`;
       const color =
         grade === 'PERFECT'
           ? '#38bdf8'
@@ -262,11 +362,15 @@ export class MobileHudOverlay {
     });
 
     this.bus.on('glitch:hit', () => {
-      this.showJudgePopup('⚠️ GLITCH HIT!', '#fb7185');
+      this.showJudgePopup(`⚠️ SPIKE HIT! -${GAME_CONFIG.GLITCH_LIFE_DAMAGE}%`, '#fb7185');
     });
 
-    this.bus.on('run:miss', ({ canFreeRevive }) => {
-      this.renderRevivePrompt(canFreeRevive);
+    this.bus.on('shield:blocked', ({ remainShields }) => {
+      this.showJudgePopup(`🛡️ SHIELD BLOCK! (${remainShields} 남음)`, '#38bdf8');
+    });
+
+    this.bus.on('run:miss', ({ canFreeRevive, canReviveMore }) => {
+      this.renderRevivePrompt(canFreeRevive, canReviveMore);
     });
 
     this.bus.on('run:complete', (res) => {
@@ -307,27 +411,57 @@ export class MobileHudOverlay {
     const tracksHtml = BUILTIN_TRACKS.map((t: TrackSpec) => {
       const best = save.highScores[t.id] || 0;
       const sel = t.id === this.selectedTrackId ? 'selected' : '';
+      const spd = t.speedMult || GAME_CONFIG.DIFFICULTY_SPEED_MULT[t.difficulty];
+      const stg = String(t.stageNo).padStart(2, '0');
+      const rankTag = best > 0 ? ` · 🏆#${this.buildTrackLeaderboard(t.id).myRank}` : '';
       return `
         <button class="nb-btn nb-track ${sel}" data-track="${t.id}">
           <div>
-            <div class="nb-track-title">${t.title}</div>
-            <div class="nb-track-meta">${t.genre} · ${t.bpm} BPM · 최고 ${best.toLocaleString()}</div>
+            <div class="nb-track-title"><span class="nb-stage-tag">ST.${stg}</span>${t.title}</div>
+            <div class="nb-track-meta">${t.genre} · ${t.bpm} BPM (${spd.toFixed(2)}x) · 최고 ${best.toLocaleString()}${rankTag}</div>
           </div>
           <span class="nb-badge ${t.difficulty}">${t.difficulty}</span>
         </button>
       `;
     }).join('');
 
+    const selTrack = BUILTIN_TRACKS.find((t) => t.id === this.selectedTrackId) || BUILTIN_TRACKS[0];
+    const selBoard = this.buildTrackLeaderboard(selTrack.id);
+    const top3Html = selBoard.rows
+      .slice(0, 3)
+      .map((r) => {
+        const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉';
+        return `
+          <div class="nb-lr-chip ${r.isMe ? 'me' : ''}">
+            <div class="nb-lr-name">${medal} ${r.name}</div>
+            <div class="nb-lr-score">${r.score.toLocaleString()}</div>
+          </div>
+        `;
+      })
+      .join('');
+    const myBestSel = save.highScores[selTrack.id] || 0;
+    const nextAbove = selBoard.myRank > 1 ? selBoard.rows[selBoard.myRank - 2] : null;
+    const gapText = nextAbove
+      ? `#${nextAbove.rank}위까지 +${Math.max(1, nextAbove.score - myBestSel).toLocaleString()}점`
+      : '👑 현재 1위 유지 중!';
+
+    const freeGemSt = this.storage.getFreeGemStatus();
+    const freeGemText = freeGemSt.ok
+      ? `🎁 ${save.adFreePass ? '👑 VIP 즉시' : '선택형 광고'} 무료 젬 +${GAME_CONFIG.FREE_GEM_REWARD_AMOUNT} (오늘 ${freeGemSt.remainToday}/${GAME_CONFIG.FREE_GEM_DAILY_LIMIT}회)`
+      : freeGemSt.remainToday <= 0
+        ? `✅ 오늘 무료 젬 보상을 모두 받았습니다 (내일 초기화)`
+        : `⏳ 무료 젬 대기 중 (${Math.floor(freeGemSt.remainSec / 60)}분 ${freeGemSt.remainSec % 60}초 후 가능)`;
+
     this.lobbyEl.innerHTML = `
       <div>
         <div class="nb-topbar">
           <div>
-            <div class="nb-brand">NEON BOUNCE</div>
-            <div class="nb-sub">BEAT OVERDRIVE · ZERO FORCED ADS</div>
+            <div class="nb-brand">NEON BOUNCE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
+            <div class="nb-sub">BEAT OVERDRIVE · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
           </div>
           <div class="nb-pills">
             <button class="nb-btn nb-pill" id="nb-auth-btn">👤 ${profile.nickname.slice(0, 8)}</button>
-            <span class="nb-pill">💎 ${save.gems}</span>
+            <button class="nb-btn nb-pill" id="nb-gem-pill">💎 ${save.gems}</button>
             <button class="nb-btn nb-pill" id="nb-settings-btn">⚙️</button>
           </div>
         </div>
@@ -343,16 +477,28 @@ export class MobileHudOverlay {
 
       <div class="nb-tracks">
         ${tracksHtml}
-        <button class="nb-btn nb-mp3-btn" id="nb-mp3-btn">📂 내 MP3 / WAV 불러오기 (3-Band FFT 자동 채보)</button>
+        <div class="nb-scroll-hint">▲ 총 ${BUILTIN_TRACKS.length}곡 · 아래로 내려갈수록 속도 & 난이도 상승 (EASY → INSANE)</div>
       </div>
 
       <div>
+        <div class="nb-lobby-rank" id="nb-lobby-rank-card">
+          <div class="nb-lr-head">
+            <span>🏆 ST.${String(selTrack.stageNo).padStart(2, '0')} ${selTrack.title} 실시간 랭킹</span>
+            <span style="color:#38bdf8;font-size:10px;">전체 TOP 10 ▸</span>
+          </div>
+          <div class="nb-lr-list">${top3Html}</div>
+          <div class="nb-lr-me-bar">
+            <span>내 순위 <strong style="color:#facc15;">#${selBoard.myRank}위</strong> (${myBestSel.toLocaleString()}점)</span>
+            <span style="font-size:10px;color:#94a3b8;">${gapText}</span>
+          </div>
+        </div>
         <div class="nb-cta-row">
           <button class="nb-btn nb-sec-btn" id="nb-skin-btn">🚀 격납고</button>
+          <button class="nb-btn nb-sec-btn nb-shop-btn" id="nb-shop-btn">🛒 상점</button>
           <button class="nb-btn nb-sec-btn" id="nb-rank-btn">🏆 랭킹</button>
           <button class="nb-btn nb-play-btn" id="nb-play-btn">▶ PLAY</button>
         </div>
-        <button class="nb-btn nb-reward-strip" id="nb-reward-btn">🎁 선택형 무료 젬 +50 받기 (강제 전면광고 0%)</button>
+        <button class="nb-btn nb-reward-strip" id="nb-reward-btn" ${freeGemSt.ok ? '' : 'style="opacity:0.55;"'}>${freeGemText}</button>
       </div>
     `;
 
@@ -373,11 +519,16 @@ export class MobileHudOverlay {
     this.lobbyEl.querySelector('#nb-play-btn')!.addEventListener('click', () => {
       this.cb.onStartPlay(this.selectedTrackId, this.selectedMode);
     });
-    this.lobbyEl.querySelector('#nb-mp3-btn')!.addEventListener('click', () => {
-      this.fileInput.click();
-    });
     this.lobbyEl.querySelector('#nb-skin-btn')!.addEventListener('click', () => {
       this.openModal('SKIN');
+    });
+    this.lobbyEl.querySelector('#nb-shop-btn')!.addEventListener('click', () => {
+      this.shopNotice = '';
+      this.openModal('SHOP');
+    });
+    this.lobbyEl.querySelector('#nb-gem-pill')!.addEventListener('click', () => {
+      this.shopNotice = '';
+      this.openModal('SHOP');
     });
     this.lobbyEl.querySelector('#nb-settings-btn')!.addEventListener('click', () => {
       this.openModal('SETTINGS');
@@ -385,22 +536,89 @@ export class MobileHudOverlay {
     this.lobbyEl.querySelector('#nb-rank-btn')!.addEventListener('click', () => {
       this.openModal('RANK');
     });
+    this.lobbyEl.querySelector('#nb-lobby-rank-card')!.addEventListener('click', () => {
+      this.openModal('RANK');
+    });
     this.lobbyEl.querySelector('#nb-auth-btn')!.addEventListener('click', () => {
       this.openModal('AUTH');
     });
-    this.lobbyEl.querySelector('#nb-reward-btn')!.addEventListener('click', () => {
-      this.cb.onClaimVoluntaryReward();
+    this.lobbyEl.querySelector('#nb-reward-btn')!.addEventListener('click', async () => {
+      await this.cb.onClaimVoluntaryReward();
       this.renderLobby();
     });
   }
 
-  private openModal(type: 'SKIN' | 'SETTINGS' | 'AUTH' | 'RANK'): void {
+  private openModal(type: 'SKIN' | 'SHOP' | 'SETTINGS' | 'AUTH' | 'RANK'): void {
     this.activeModal = type;
     this.modalEl.classList.remove('nb-hidden');
     if (type === 'SKIN') this.renderSkinModal();
+    else if (type === 'SHOP') this.renderShopModal();
     else if (type === 'SETTINGS') this.renderSettingsModal();
     else if (type === 'RANK') this.renderRankModal();
     else this.renderAuthModal();
+  }
+
+  private renderShopModal(): void {
+    const save = this.storage.getSave();
+    this.modalEl.innerHTML = `
+      <div class="nb-glass nb-card" style="max-height:84vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>🛒 오버드라이브 상점</h3>
+          <span class="nb-pill">💎 ${save.gems}</span>
+        </div>
+        ${
+          this.shopNotice
+            ? `<div style="padding:7px 10px;border-radius:10px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.45);font-size:11px;font-weight:800;color:#bae6fd;">${this.shopNotice}</div>`
+            : ''
+        }
+        <div style="font-size:11px;font-weight:800;color:#94a3b8;">전투 아이템 (보유: 🛡️ ${save.shields} · ⚡ ${save.reviveTickets})</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${SHOP_ITEMS.map(
+            (item) => `
+            <div class="nb-shop-row">
+              <div>
+                <div style="font-size:13px;font-weight:800;">${item.icon} ${item.title}</div>
+                <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${item.desc}</div>
+              </div>
+              <button class="nb-btn nb-buy-pill" data-buy-item="${item.id}">💎 ${item.priceGems}</button>
+            </div>
+          `
+          ).join('')}
+        </div>
+
+        <div style="font-size:11px;font-weight:800;color:#facc15;margin-top:4px;">스토어 패키지 (Google Play / 웹 결제)</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${IAP_PRODUCTS.map((p) => {
+            const ownedVip = (p.kind === 'VIP_PASS' || p.kind === 'REMOVE_ADS') && save.adFreePass;
+            return `
+              <div class="nb-shop-row ${p.kind === 'VIP_PASS' ? 'vip' : ''}">
+                <div>
+                  <div style="font-size:12px;font-weight:900;">${p.title} ${p.badge ? `<span class="nb-stage-tag" style="color:#fde047;background:rgba(250,204,21,0.2);">${p.badge}</span>` : ''}</div>
+                  <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">${p.desc}</div>
+                </div>
+                <button class="nb-btn nb-buy-pill ${p.kind === 'VIP_PASS' ? 'gold' : ''}" data-buy-iap="${p.sku}" ${ownedVip ? 'disabled style="opacity:0.55;"' : ''}>
+                  ${ownedVip ? '✅ 보유 중' : p.priceLabel}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <button class="nb-btn nb-sec-btn" id="nb-modal-close">닫기</button>
+      </div>
+    `;
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-buy-item]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyShopItem(btn.dataset.buyItem as 'shield' | 'revive');
+        this.renderShopModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-buy-iap]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        this.shopNotice = await this.cb.onBuyIapProduct(btn.dataset.buyIap!);
+        this.renderShopModal();
+      });
+    });
+    this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
   private buildTrackLeaderboard(trackId: string, myScoreOverride?: number): {
@@ -411,7 +629,14 @@ export class MobileHudOverlay {
     const save = this.storage.getSave();
     const profile = this.auth.getProfile();
     const myBest = Math.max(save.highScores[tr.id] || 0, myScoreOverride || 0);
-    const scale = tr.difficulty === 'HARD' ? 1.55 : tr.difficulty === 'NORMAL' ? 1.2 : 1.0;
+    const scale =
+      tr.difficulty === 'INSANE'
+        ? 1.9
+        : tr.difficulty === 'HARD'
+          ? 1.55
+          : tr.difficulty === 'NORMAL'
+            ? 1.2
+            : 1.0;
     const rivals: Array<{ name: string; score: number }> = [
       { name: 'NEO_PHANTOM', score: Math.round(48000 * scale) },
       { name: 'SEOUL_ACE', score: Math.round(39500 * scale) },
@@ -621,23 +846,51 @@ export class MobileHudOverlay {
     this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
-  private renderRevivePrompt(canFreeRevive: boolean): void {
+  private renderRevivePrompt(canFreeRevive: boolean, canReviveMore: boolean): void {
+    const save = this.storage.getSave();
+    const canUseTicket = canReviveMore && save.reviveTickets > 0;
+    const canUseGems = canReviveMore && save.gems >= GAME_CONFIG.REVIVE_GEM_COST;
     this.reviveEl.innerHTML = `
       <div class="nb-glass nb-card" style="text-align:center;">
-        <h3>⚡ 타일 이탈! 이어서 도전할까요?</h3>
-        <div style="font-size:12px;color:#94a3b8;">체크포인트에서 즉시 재개됩니다. 강제 광고는 절대 뜨지 않습니다.</div>
+        <h3>💔 라이프 소진! 이어서 도전할까요?</h3>
+        <div style="font-size:12px;color:#94a3b8;">
+          ${
+            canReviveMore
+              ? '라이프 100% 충전 후 체크포인트에서 즉시 재개됩니다.'
+              : '이번 판 최대 부활 횟수(2회)를 모두 사용했습니다.'
+          }
+        </div>
         ${
-          canFreeRevive
+          canReviveMore && canFreeRevive
             ? `<button class="nb-btn nb-play-btn" id="nb-revive-free">✨ 무료 체크포인트 부활 (1회 무료)</button>`
-            : `<button class="nb-btn nb-play-btn" id="nb-revive-ad">🎬 선택형 리워드로 이어하기</button>`
+            : ''
+        }
+        ${
+          canUseTicket
+            ? `<button class="nb-btn nb-play-btn" id="nb-revive-ticket">⚡ 즉시 부활권 사용 (보유 ${save.reviveTickets}장)</button>`
+            : ''
+        }
+        ${
+          canUseGems
+            ? `<button class="nb-btn nb-sec-btn nb-shop-btn" id="nb-revive-gems">💎 ${GAME_CONFIG.REVIVE_GEM_COST} 젬으로 즉시 부활 (보유 ${save.gems})</button>`
+            : ''
+        }
+        ${
+          canReviveMore && !canFreeRevive
+            ? `<button class="nb-btn nb-play-btn" id="nb-revive-ad">${save.adFreePass ? '👑 VIP 광고 스킵 즉시 부활' : '🎬 리워드 광고 보고 이어하기'}</button>`
+            : ''
         }
         <button class="nb-btn nb-sec-btn" id="nb-revive-stop">결과 보기</button>
       </div>
     `;
     const freeBtn = this.reviveEl.querySelector('#nb-revive-free');
     if (freeBtn) freeBtn.addEventListener('click', () => this.cb.onReviveFree());
+    const ticketBtn = this.reviveEl.querySelector('#nb-revive-ticket');
+    if (ticketBtn) ticketBtn.addEventListener('click', () => this.cb.onReviveTicket());
+    const gemsBtn = this.reviveEl.querySelector('#nb-revive-gems');
+    if (gemsBtn) gemsBtn.addEventListener('click', () => this.cb.onReviveGems());
     const adBtn = this.reviveEl.querySelector('#nb-revive-ad');
-    if (adBtn) adBtn.addEventListener('click', () => this.cb.onReviveVoluntaryAd());
+    if (adBtn) adBtn.addEventListener('click', () => void this.cb.onReviveVoluntaryAd());
     this.reviveEl.querySelector('#nb-revive-stop')!.addEventListener('click', () => this.cb.onGiveUpToResult());
   }
 

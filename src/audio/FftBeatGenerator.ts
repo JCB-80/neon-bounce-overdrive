@@ -1,4 +1,4 @@
-import { GAME_CONFIG, type TileGimmickType, type TrackSpec } from '../config/gameConfig';
+import { GAME_CONFIG, type DifficultyTier, type TileGimmickType, type TrackSpec } from '../config/gameConfig';
 import type { BeatNode } from '../gameplay/BouncePhysics';
 
 /**
@@ -10,7 +10,9 @@ import type { BeatNode } from '../gameplay/BouncePhysics';
 export class FftBeatGenerator {
   generateFromAudioBuffer(
     buffer: AudioBuffer,
-    difficulty: 'EASY' | 'NORMAL' | 'HARD' = 'NORMAL'
+    difficulty: DifficultyTier = 'NORMAL',
+    hintBpm?: number,
+    seed = 101
   ): BeatNode[] {
     const sr = buffer.sampleRate;
     const ch0 = buffer.getChannelData(0);
@@ -20,7 +22,7 @@ export class FftBeatGenerator {
     const frameSize = 1024;
     const hop = 512;
     const numFrames = Math.floor((len - frameSize) / hop);
-    if (numFrames < 8) return this.generateProceduralChart(128, Math.max(20, buffer.duration), 777, difficulty);
+    if (numFrames < 8) return this.generateProceduralChart(hintBpm || 128, Math.max(20, buffer.duration), seed, difficulty);
 
     const lowE = new Float32Array(numFrames);
     const midE = new Float32Array(numFrames);
@@ -57,76 +59,150 @@ export class FftBeatGenerator {
     }
     const meanRms = totalRms / Math.max(1, numFrames);
 
-    const minInterval = GAME_CONFIG.MIN_BEAT_INTERVAL[difficulty];
-    const nodes: BeatNode[] = [];
-    let lastTime = 0;
-    let curX = 0;
-    let dir = 1;
-    let splitCountdown = 0;
+    // Exact Beat-Grid Phase Alignment: find the exact downbeat phase in [0, beatSec)
+    const beatSec = hintBpm ? 60 / hintBpm : 0.46;
+    const frameDur = hop / sr;
+    let bestPhase = 0;
+    let bestEnergy = -1;
+    const phaseSteps = 24;
+    for (let p = 0; p < phaseSteps; p++) {
+      const candPhase = (p / phaseSteps) * beatSec;
+      let sum = 0;
+      for (let t = candPhase; t < buffer.duration - 0.5; t += beatSec) {
+        const fi = Math.min(numFrames - 1, Math.max(0, Math.round(t / frameDur)));
+        sum += lowE[fi];
+      }
+      if (sum > bestEnergy) {
+        bestEnergy = sum;
+        bestPhase = candPhase;
+      }
+    }
 
-    // Starting safe pad at t = 0
+    // Seeded deterministic PRNG so each stage has a distinct, musical chart
+    let rngState = (seed * 2654435761) | 0;
+    const rnd = () => {
+      rngState = (rngState * 1664525 + 1013904223) | 0;
+      return ((rngState >>> 0) % 10000) / 10000;
+    };
+
+    const nodes: BeatNode[] = [];
     nodes.push(this.makeNode(0, 0, 0, 'BEAT_PAD', null));
 
-    for (let f = 4; f < numFrames - 2; f++) {
-      const tSec = (f * hop) / sr;
-      if (tSec - lastTime < minInterval) continue;
+    let tCursor = Math.max(beatSec * 0.5, bestPhase);
+    let curX = 0;
+    let dir = rnd() > 0.5 ? 1 : -1;
+    let splitCountdown = 0;
+    let railCountdown = 0;
+    let springCooldown = 0;
 
-      // Local low-band onset ratio
-      const localAvg = (lowE[f - 4] + lowE[f - 3] + lowE[f - 2] + lowE[f - 1]) * 0.25 + 1e-6;
-      const isPeak = lowE[f] > lowE[f - 1] && lowE[f] >= lowE[f + 1];
-      const onset = lowE[f] / localAvg;
-      const forceBeat = tSec - lastTime >= Math.max(0.65, minInterval * 2.4);
+    const glitchEvery =
+      difficulty === 'INSANE' ? 3 : difficulty === 'HARD' ? 4 : difficulty === 'NORMAL' ? 6 : 8;
+    const railLength = difficulty === 'INSANE' || difficulty === 'HARD' ? 4 : 3;
+    const minInterval = GAME_CONFIG.MIN_BEAT_INTERVAL[difficulty];
 
-      if ((isPeak && onset > 1.38) || forceBeat) {
-        const idx = nodes.length;
-        const midDelta = Math.abs(midE[f] - midE[f - 2]) / (midE[f - 2] + 1e-5);
-        const isDrop = rmsArr[f] > meanRms * 1.45 || hiE[f] > lowE[f] * 0.9;
-
-        // Safe 3-beat centered intro runway so players never miss immediately after tapping PLAY
-        const prevX = nodes[nodes.length - 1].xPos;
-        const dtBeat = Math.max(0.12, tSec - lastTime);
-        const maxReach = Math.max(0.85, Math.min(2.2, dtBeat * 8.2));
-        if (idx <= 3) {
-          curX = 0;
-        } else {
-          // Mid-band drives lateral lane swing, clamped to physically reachable swipe speed!
-          const swing = Math.min(maxReach, 0.72 + Math.min(1.25, midDelta * 0.35));
-          if (Math.abs(curX + dir * swing) > GAME_CONFIG.LANE_HALF_WIDTH - 0.85) dir *= -1;
-          const rawX = Math.max(
-            -GAME_CONFIG.LANE_HALF_WIDTH + 0.85,
-            Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.85, curX + dir * swing)
-          );
-          curX = prevX + Math.sign(rawX - prevX) * Math.min(Math.abs(rawX - prevX), maxReach);
-          if (midDelta > 1.1) dir *= -1;
+    while (tCursor < buffer.duration - 0.85) {
+      // Snap tightly (±30ms window) to local kick/low-band peak around the exact beat grid
+      const centerFrame = Math.min(numFrames - 2, Math.max(2, Math.round(tCursor / frameDur)));
+      const snapRadius = Math.max(1, Math.round(0.03 / frameDur));
+      let peakFrame = centerFrame;
+      let peakVal = lowE[centerFrame];
+      for (let df = -snapRadius; df <= snapRadius; df++) {
+        const fi = Math.min(numFrames - 2, Math.max(2, centerFrame + df));
+        if (lowE[fi] > peakVal) {
+          peakVal = lowE[fi];
+          peakFrame = fi;
         }
-
-        let type: TileGimmickType = 'BEAT_PAD';
-        let glitchX: number | null = null;
-
-        if (splitCountdown > 0) {
-          type = 'MIRROR_SPLIT';
-          splitCountdown--;
-        } else if (isDrop && idx % 10 === 0) {
-          type = 'BOOST_SPRING';
-        } else if (isDrop && idx % 14 === 5) {
-          type = 'MIRROR_SPLIT';
-          splitCountdown = 4;
-        } else if (!isDrop && idx % 9 === 4 && tSec - lastTime > 0.38) {
-          type = 'SLIDE_RAIL';
-        } else if (idx > 6 && idx % 7 === 0) {
-          // Place a Spike Glitch trap safely adjacent to the real pad!
-          const gSide = curX >= 0 ? -1 : 1;
-          glitchX = Math.max(-GAME_CONFIG.LANE_HALF_WIDTH + 0.7, Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.7, curX + gSide * 2.05));
-        }
-
-        let finalX = type === 'MIRROR_SPLIT' ? Math.max(1.1, Math.min(2.35, Math.abs(curX) || 1.55)) : curX;
-        // Guarantee no impossible mirror-split jump from previous tile
-        if (Math.abs(finalX - prevX) > maxReach) {
-          finalX = prevX + Math.sign(finalX - prevX) * maxReach;
-        }
-        nodes.push(this.makeNode(idx, tSec, finalX, type, glitchX));
-        lastTime = tSec;
       }
+      const snappedT = peakFrame * frameDur;
+      const prevNode = nodes[nodes.length - 1];
+      const dtBeat = snappedT - prevNode.timeSec;
+      if (dtBeat < minInterval * 0.9) {
+        tCursor += beatSec * 0.5;
+        continue;
+      }
+
+      const idx = nodes.length;
+      const midDelta = Math.abs(midE[peakFrame] - midE[Math.max(0, peakFrame - 2)]) / (midE[Math.max(0, peakFrame - 2)] + 1e-5);
+      const isDrop = rmsArr[peakFrame] > meanRms * 1.24 || hiE[peakFrame] > lowE[peakFrame] * 0.82;
+      const isMelodicPhrase = midE[peakFrame] > lowE[peakFrame] * 0.55;
+
+      // Physically reachable lateral swipe limit scaled by beat interval
+      const maxReach = Math.max(0.85, Math.min(2.1, dtBeat * 7.4));
+      if (idx <= 3) {
+        curX = 0;
+      } else if (railCountdown > 0) {
+        // Smooth S-curve glide along continuous SLIDE_RAIL slider
+        const railStep = (difficulty === 'INSANE' ? 0.78 : 0.64) * dir;
+        if (Math.abs(curX + railStep) > GAME_CONFIG.LANE_HALF_WIDTH - 0.95) dir *= -1;
+        curX = Math.max(-GAME_CONFIG.LANE_HALF_WIDTH + 0.95, Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.95, curX + Math.abs(railStep) * dir));
+      } else {
+        const energySwing = (isDrop ? 1.15 : 0.78) + Math.min(0.95, midDelta * 0.32) + rnd() * 0.35;
+        const swing = Math.min(maxReach, energySwing);
+        if (Math.abs(curX + dir * swing) > GAME_CONFIG.LANE_HALF_WIDTH - 0.85) dir *= -1;
+        const rawX = Math.max(
+          -GAME_CONFIG.LANE_HALF_WIDTH + 0.85,
+          Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.85, curX + dir * swing)
+        );
+        curX = prevNode.xPos + Math.sign(rawX - prevNode.xPos) * Math.min(Math.abs(rawX - prevNode.xPos), maxReach);
+        if (midDelta > 0.95 || rnd() > 0.62) dir *= -1;
+      }
+
+      let type: TileGimmickType = 'BEAT_PAD';
+      let glitchX: number | null = null;
+      if (springCooldown > 0) springCooldown--;
+
+      if (idx <= 3) {
+        type = 'BEAT_PAD';
+      } else if (railCountdown > 0) {
+        type = 'SLIDE_RAIL';
+        railCountdown--;
+        if (difficulty !== 'EASY' && railCountdown === 1) {
+          const gSide = curX >= 0 ? -1 : 1;
+          glitchX = Math.max(-GAME_CONFIG.LANE_HALF_WIDTH + 0.65, Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.65, curX + gSide * 1.55));
+        }
+      } else if (splitCountdown > 0) {
+        type = 'MIRROR_SPLIT';
+        splitCountdown--;
+      } else if (springCooldown === 0 && isDrop && idx % 8 === 0) {
+        type = 'BOOST_SPRING';
+        springCooldown = 6;
+      } else if (idx > 5 && isMelodicPhrase && idx % 10 === 4) {
+        type = 'SLIDE_RAIL';
+        railCountdown = railLength - 1;
+      } else if (isDrop && idx % 16 === 7) {
+        type = 'MIRROR_SPLIT';
+        splitCountdown = 3;
+      } else if (idx > 4 && idx % glitchEvery === 0) {
+        const gSide = curX >= 0 ? -1 : 1;
+        const hazardOffset = difficulty === 'INSANE' ? 1.38 : difficulty === 'HARD' ? 1.46 : 1.58;
+        glitchX = Math.max(
+          -GAME_CONFIG.LANE_HALF_WIDTH + 0.65,
+          Math.min(GAME_CONFIG.LANE_HALF_WIDTH - 0.65, curX + gSide * hazardOffset)
+        );
+      }
+
+      let finalX = type === 'MIRROR_SPLIT' ? Math.max(1.1, Math.min(2.35, Math.abs(curX) || 1.55)) : curX;
+      if (Math.abs(finalX - prevNode.xPos) > maxReach) {
+        finalX = prevNode.xPos + Math.sign(finalX - prevNode.xPos) * maxReach;
+      }
+      nodes.push(this.makeNode(idx, snappedT, finalX, type, glitchX));
+
+      // Advance exactly on musical beat / half-beat grid
+      let stepBeats = 1.0;
+      if (type === 'BOOST_SPRING') {
+        stepBeats = 1.5; // Rhythmic high-arc jump landing on next strong beat
+      } else if (type === 'SLIDE_RAIL') {
+        stepBeats = difficulty === 'EASY' ? 1.0 : 0.5;
+      } else if (difficulty === 'INSANE') {
+        stepBeats = isDrop ? 0.5 : 0.75;
+      } else if (difficulty === 'HARD') {
+        stepBeats = isDrop ? 0.5 : 1.0;
+      } else if (difficulty === 'NORMAL') {
+        stepBeats = isDrop && idx % 2 === 0 ? 0.5 : 1.0;
+      } else {
+        stepBeats = 1.0;
+      }
+      tCursor += Math.max(minInterval, beatSec * stepBeats);
     }
 
     return nodes;
@@ -136,10 +212,15 @@ export class FftBeatGenerator {
     bpm: number,
     durationSec: number,
     seed: number,
-    difficulty: 'EASY' | 'NORMAL' | 'HARD'
+    difficulty: DifficultyTier
   ): BeatNode[] {
     const beatDur = 60 / bpm;
-    const stepDur = difficulty === 'HARD' ? beatDur * 0.5 : (difficulty === 'NORMAL' ? beatDur * 0.75 : beatDur);
+    const stepDur =
+      difficulty === 'INSANE' || difficulty === 'HARD'
+        ? beatDur * 0.5
+        : difficulty === 'NORMAL'
+          ? beatDur * 0.75
+          : beatDur;
     const nodes: BeatNode[] = [this.makeNode(0, 0, 0, 'BEAT_PAD', null)];
 
     let s = seed | 0;

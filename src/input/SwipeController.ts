@@ -6,7 +6,8 @@ export class SwipeController {
   private ballX = 0;
   private sensitivity: number = GAME_CONFIG.DEFAULT_SWIPE_SENSITIVITY;
   private enabled = false;
-  private keys = { left: false, right: false };
+  private keys = { left: false, right: false, hold: false };
+  private lastPressMs = 0;
 
   constructor(private readonly targetEl: HTMLElement) {
     this.bind();
@@ -29,6 +30,7 @@ export class SwipeController {
       this.activePointerId = null;
       this.keys.left = false;
       this.keys.right = false;
+      this.keys.hold = false;
     }
   }
 
@@ -41,6 +43,14 @@ export class SwipeController {
 
   getBallX(): number {
     return this.ballX;
+  }
+
+  isHolding(): boolean {
+    return this.activePointerId !== null || this.keys.hold;
+  }
+
+  wasPressedWithin(ms: number): boolean {
+    return performance.now() - this.lastPressMs <= ms;
   }
 
   updateKeyboard(dtSec: number): void {
@@ -57,6 +67,7 @@ export class SwipeController {
       if ((e.target as HTMLElement)?.closest('button, input, select')) return;
       this.activePointerId = e.pointerId;
       this.lastClientX = e.clientX;
+      this.lastPressMs = performance.now();
       try {
         this.targetEl.setPointerCapture(e.pointerId);
       } catch {
@@ -85,10 +96,15 @@ export class SwipeController {
     window.addEventListener('keydown', (e) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = true;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = true;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+        if (!this.keys.hold) this.lastPressMs = performance.now();
+        this.keys.hold = true;
+      }
     });
     window.addEventListener('keyup', (e) => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.keys.left = false;
       if (e.code === 'ArrowRight' || e.code === 'KeyD') this.keys.right = false;
+      if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') this.keys.hold = false;
     });
   }
 }

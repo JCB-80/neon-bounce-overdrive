@@ -1,7 +1,4 @@
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { BALL_SKINS, GAME_CONFIG, type SkinSpec } from '../config/gameConfig';
 import type { BallTransform } from '../gameplay/BouncePhysics';
 import type { JudgeGrade } from '../gameplay/LandingJudge';
@@ -65,8 +62,6 @@ export class NeonLaneRenderer {
   readonly camera: THREE.PerspectiveCamera;
   readonly cameraController: CameraController;
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly composer: EffectComposer;
-  private readonly bloomPass: UnrealBloomPass;
 
   private readonly ballLight: THREE.PointLight;
   private readonly skyMat: THREE.ShaderMaterial;
@@ -97,6 +92,15 @@ export class NeonLaneRenderer {
   private prevCraftX = 0;
   private smoothRoll = 0;
   private thrusters: THREE.Mesh[] = [];
+  private lifeLiquidMats: THREE.ShaderMaterial[] = [];
+  private lifeShellMats: THREE.ShaderMaterial[] = [];
+  private targetLifeRatio = 1;
+  private displayLifeRatio = 1;
+  private lifeDamageFlash = 0;
+  private lifeSlosh = 0;
+  private currentSkinColor = new THREE.Color(0x38bdf8);
+  private readonly tmpDangerCol = new THREE.Color(0xf43f5e);
+  private readonly tmpFeverHorizon = new THREE.Color(0xfacc15);
   private currentAccent = new THREE.Color(0x38bdf8);
   private currentSecondary = new THREE.Color(0xa855f7);
   private currentBg = new THREE.Color(0x0b0724);
@@ -114,26 +118,20 @@ export class NeonLaneRenderer {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMappingExposure = 1.15;
 
-    // HDR Bloom Post-Processing Pipeline!
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloomPass = new UnrealBloomPass(new THREE.Vector2(540, 960), 0.95, 0.55, 0.25);
-    this.composer.addPass(this.bloomPass);
-
-    // Rich Lighting
-    this.scene.add(new THREE.AmbientLight(0xdbeafe, 0.85));
-    const dirLight = new THREE.DirectionalLight(0xf0abfc, 1.4);
-    dirLight.position.set(5, 14, 10);
+    // Rich 3D Depth Lighting (Hemisphere + Key + Cyber Rim)
+    this.scene.add(new THREE.HemisphereLight(0x93c5fd, 0x1e1038, 1.15));
+    const dirLight = new THREE.DirectionalLight(0xf5d0fe, 1.65);
+    dirLight.position.set(6, 16, 12);
     this.scene.add(dirLight);
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.1);
-    rimLight.position.set(-6, 8, -12);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 1.35);
+    rimLight.position.set(-8, 10, -14);
     this.scene.add(rimLight);
 
-    this.ballLight = new THREE.PointLight(0x38bdf8, 4.5, 18);
+    this.ballLight = new THREE.PointLight(0x38bdf8, 2.2, 14);
     this.scene.add(this.ballLight);
 
     // 1. Synthwave Aurora Sky Dome (GLSL Shader)
@@ -274,22 +272,30 @@ export class NeonLaneRenderer {
     this.floorMesh.position.set(0, -1.25, -60);
     this.scene.add(this.floorMesh);
 
-    // 5. Dual HDR Laser Boundary Rails
-    const railGeo = new THREE.BoxGeometry(0.18, 0.16, 180);
-    const railMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+    // 5. Dual 3D Sculpted Metallic Highway Curb Walls + Neon Edge Rails
+    const railGeo = new THREE.BoxGeometry(0.42, 0.65, 180);
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.85,
+      roughness: 0.25,
+      metalness: 0.88,
+    });
     this.leftRail = new THREE.Mesh(railGeo, railMat);
     this.rightRail = new THREE.Mesh(railGeo, railMat);
-    this.leftRail.position.set(-(GAME_CONFIG.LANE_HALF_WIDTH + 0.7), -0.35, -60);
-    this.rightRail.position.set(GAME_CONFIG.LANE_HALF_WIDTH + 0.7, -0.35, -60);
+    this.leftRail.position.set(-(GAME_CONFIG.LANE_HALF_WIDTH + 0.85), -0.45, -60);
+    this.rightRail.position.set(GAME_CONFIG.LANE_HALF_WIDTH + 0.85, -0.45, -60);
     this.scene.add(this.leftRail, this.rightRail);
 
-    // 6. Glowing Cyber Neon Arches (Hexagonal / Synthwave Gates)
-    const archGeo = new THREE.TorusGeometry(GAME_CONFIG.LANE_HALF_WIDTH + 3.2, 0.09, 8, 6, Math.PI);
+    // 6. Sculpted 3D Metallic Cyber Portal Arches
+    const archGeo = new THREE.TorusGeometry(GAME_CONFIG.LANE_HALF_WIDTH + 3.4, 0.22, 12, 8, Math.PI);
     for (let i = 0; i < 10; i++) {
-      const archMat = new THREE.MeshBasicMaterial({
-        color: i % 2 === 0 ? 0x38bdf8 : 0xf472b6,
-        transparent: true,
-        opacity: 0.72,
+      const archMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: i % 2 === 0 ? 0x38bdf8 : 0xf472b6,
+        emissiveIntensity: 0.78,
+        roughness: 0.22,
+        metalness: 0.88,
       });
       const arch = new THREE.Mesh(archGeo, archMat);
       arch.position.set(0, -0.5, -i * 13);
@@ -329,12 +335,12 @@ export class NeonLaneRenderer {
       map: createGlowSpriteTexture(),
       color: 0x7dd3fc,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.22,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.ballHalo = new THREE.Sprite(haloMat);
-    this.ballHalo.scale.set(1.85, 1.85, 1);
+    this.ballHalo.scale.set(1.15, 1.15, 1);
     this.scene.add(this.ballHalo);
 
     const ghostGeo = new THREE.SphereGeometry(GAME_CONFIG.BALL_RADIUS * 0.96, 20, 20);
@@ -389,6 +395,9 @@ export class NeonLaneRenderer {
   }
 
   applySkin(skin: SkinSpec): void {
+    this.currentSkinColor.setHex(skin.color);
+    this.lifeLiquidMats = [];
+    this.lifeShellMats = [];
     this.rebuildBallVisual(this.mainBallGroup, skin, false);
     this.rebuildBallVisual(this.mirrorBallGroup, skin, true);
     this.ballLight.color.setHex(skin.color);
@@ -398,20 +407,144 @@ export class NeonLaneRenderer {
     }
   }
 
+  setLifeRatio(ratio: number, immediate = false): void {
+    const clamped = Math.max(0, Math.min(1, ratio));
+    if (clamped < this.targetLifeRatio - 0.001) {
+      this.lifeSlosh = Math.min(1.4, this.lifeSlosh + 0.95);
+    }
+    this.targetLifeRatio = clamped;
+    if (immediate) {
+      this.displayLifeRatio = clamped;
+      this.lifeDamageFlash = 0;
+      this.lifeSlosh = 0;
+    }
+  }
+
+  triggerLifeDamageFlash(): void {
+    this.lifeDamageFlash = 1.0;
+    this.lifeSlosh = 1.35;
+  }
+
+  private createLifeOrb(primaryHex: number): THREE.Group {
+    const orbGroup = new THREE.Group();
+    const orbRadius = GAME_CONFIG.BALL_RADIUS * 1.48; // ~0.474 for crisp readability on mobile
+
+    // Inner 3D Liquid Life Core (fills from bottom 0% to top 100%)
+    const liquidMat = new THREE.ShaderMaterial({
+      transparent: true,
+      side: THREE.DoubleSide,
+      uniforms: {
+        uFill: { value: this.displayLifeRatio },
+        uTime: { value: 0 },
+        uSlosh: { value: 0 },
+        uDamageFlash: { value: 0 },
+        uColorHigh: { value: new THREE.Color(primaryHex) },
+        uColorMid: { value: new THREE.Color(0xfacc15) },
+        uColorLow: { value: new THREE.Color(0xf43f5e) },
+      },
+      vertexShader: `
+        varying vec3 vLocalPos;
+        varying vec3 vNormalDir;
+        void main() {
+          vLocalPos = position;
+          vNormalDir = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uFill;
+        uniform float uTime;
+        uniform float uSlosh;
+        uniform float uDamageFlash;
+        uniform vec3 uColorHigh;
+        uniform vec3 uColorMid;
+        uniform vec3 uColorLow;
+        varying vec3 vLocalPos;
+        varying vec3 vNormalDir;
+        void main() {
+          // Normalize Y inside inner sphere (-R .. +R -> 0 .. 1)
+          float r = ${(orbRadius * 0.88).toFixed(4)};
+          float h = clamp((vLocalPos.y / r) * 0.5 + 0.5, 0.0, 1.0);
+          float waveAmp = 0.032 + uSlosh * 0.085;
+          float wave = sin(vLocalPos.x * 11.0 + uTime * 5.2) * cos(vLocalPos.z * 11.0 - uTime * 4.4) * waveAmp;
+          float fillLevel = clamp(uFill, 0.0, 1.0) + (uFill > 0.01 && uFill < 0.99 ? wave : 0.0);
+
+          if (h > fillLevel) discard;
+
+          // Color transitions smoothly: High (Skin/Cyan) -> Mid (Gold) -> Low (Crimson)
+          vec3 col = mix(uColorLow, uColorMid, smoothstep(0.18, 0.52, uFill));
+          col = mix(col, uColorHigh, smoothstep(0.48, 0.82, uFill));
+
+          // Low life warning pulse
+          float lowPulse = (1.0 - smoothstep(0.0, 0.34, uFill)) * (0.5 + 0.5 * sin(uTime * 14.0));
+          col = mix(col, vec3(1.0, 0.16, 0.34), max(lowPulse * 0.65, uDamageFlash * 0.85));
+
+          // Crisp meniscus line at the liquid surface (controlled brightness so it won't blow out bloom)
+          float distToTop = abs(fillLevel - h);
+          float meniscus = smoothstep(0.08, 0.0, distToTop) * step(0.02, uFill) * step(uFill, 0.985);
+          // Depth shading + clean vivid core
+          float rim = pow(1.0 - abs(vNormalDir.z), 1.8);
+          vec3 finalCol = col * (0.58 + h * 0.24 + rim * 0.22) + vec3(0.88, 0.96, 1.0) * meniscus * 0.48;
+
+          gl_FragColor = vec4(finalCol, 0.92);
+        }
+      `,
+    });
+    const liquidMesh = new THREE.Mesh(new THREE.SphereGeometry(orbRadius * 0.88, 28, 24), liquidMat);
+    orbGroup.add(liquidMesh);
+    this.lifeLiquidMats.push(liquidMat);
+
+    // Outer Translucent Crystal Glass Shell with Fresnel Neon Rim
+    const shellMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      uniforms: {
+        uRimColor: { value: new THREE.Color(primaryHex) },
+        uDamageFlash: { value: 0 },
+        uFill: { value: this.displayLifeRatio },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+          vViewPos = -mvPos.xyz;
+          vNormalV = normalize(normalMatrix * normal);
+          gl_Position = projectionMatrix * mvPos;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uRimColor;
+        uniform float uDamageFlash;
+        uniform float uFill;
+        uniform float uTime;
+        varying vec3 vNormalV;
+        varying vec3 vViewPos;
+        void main() {
+          vec3 N = normalize(vNormalV);
+          vec3 V = normalize(vViewPos);
+          float fresnel = pow(1.0 - max(0.0, dot(N, V)), 2.2);
+          float lowWarn = (1.0 - smoothstep(0.0, 0.34, uFill)) * (0.5 + 0.5 * sin(uTime * 14.0));
+          vec3 rimCol = mix(uRimColor, vec3(1.0, 0.2, 0.38), max(lowWarn * 0.75, uDamageFlash));
+          vec3 col = mix(vec3(0.04, 0.07, 0.16), rimCol * 0.85, fresnel) + vec3(0.85) * pow(fresnel, 4.5) * 0.25;
+          float alpha = clamp(0.10 + fresnel * 0.52, 0.10, 0.62);
+          gl_FragColor = vec4(col, alpha);
+        }
+      `,
+    });
+    const shellMesh = new THREE.Mesh(new THREE.SphereGeometry(orbRadius, 28, 24), shellMat);
+    orbGroup.add(shellMesh);
+    this.lifeShellMats.push(shellMat);
+
+    return orbGroup;
+  }
+
   private rebuildBallVisual(target: THREE.Group, skin: SkinSpec, isMirror: boolean): void {
     while (target.children.length > 0) target.remove(target.children[0]);
     if (!isMirror) this.thrusters = [];
 
     const primary = isMirror ? 0x22d3ee : skin.color;
-    const emissive = isMirror ? 0x06b6d4 : skin.emissive;
-
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      emissive: emissive,
-      emissiveIntensity: 0.7,
-      roughness: 0.16,
-      metalness: 0.85,
-    });
     const neonMat = new THREE.MeshBasicMaterial({ color: primary });
     const whiteHotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const flameMat = new THREE.MeshBasicMaterial({
@@ -423,87 +556,55 @@ export class NeonLaneRenderer {
 
     const craft = new THREE.Group();
 
+    // Central Translucent Crystal Life Orb (shows remaining life filled inside the ball!)
+    const lifeOrb = this.createLifeOrb(primary);
+    craft.add(lifeOrb);
+
+    // Skin-specific sleek outer accents framing the life orb without obscuring it
     if (skin.style === 'hoverboard') {
-      // Sleek Cyber Hoverboard with twin repulsor rings
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.08, 1.35), hullMat);
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 1.42), neonMat);
-      trim.position.y = -0.02;
-      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), whiteHotMat);
-      core.position.set(0, 0.22, -0.05);
-      const ringF = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.03, 8, 24), neonMat);
-      ringF.rotation.x = Math.PI * 0.5;
-      ringF.position.set(0, -0.1, -0.4);
-      const ringB = ringF.clone();
-      ringB.position.set(0, -0.1, 0.4);
-      craft.add(deck, trim, core, ringF, ringB);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.045, 10, 32), neonMat);
+      ring.rotation.x = Math.PI * 0.5;
+      ring.position.y = -0.34;
+      const underRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.025, 8, 24), whiteHotMat);
+      underRing.rotation.x = Math.PI * 0.5;
+      underRing.position.y = -0.44;
+      craft.add(ring, underRing);
     } else if (skin.style === 'valkyrie') {
-      // Twin-Wing Mecha Valkyrie Drone
-      const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), hullMat);
-      body.scale.set(0.9, 0.55, 2.2);
-      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.42), neonMat);
-      wingL.position.set(-0.55, 0.04, 0.12);
-      wingL.rotation.z = 0.22;
+      const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.24), neonMat);
+      wingL.position.set(-0.68, 0.04, 0.06);
+      wingL.rotation.z = 0.28;
       wingL.rotation.y = 0.3;
       const wingR = wingL.clone();
-      wingR.position.x = 0.55;
-      wingR.rotation.z = -0.22;
+      wingR.position.x = 0.68;
+      wingR.rotation.z = -0.28;
       wingR.rotation.y = -0.3;
-      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.03, 8, 24), whiteHotMat);
-      halo.rotation.x = Math.PI * 0.45;
-      craft.add(body, wingL, wingR, halo);
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.028, 8, 28), whiteHotMat);
+      halo.rotation.x = Math.PI * 0.48;
+      craft.add(wingL, wingR, halo);
     } else if (skin.style === 'phantom') {
-      // Crystalline Stealth Prism Phantom
-      const hull = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 4), hullMat);
-      hull.rotation.x = -Math.PI * 0.5;
-      hull.rotation.z = Math.PI * 0.25;
-      hull.scale.set(1.3, 1, 0.45);
-      const wire = new THREE.Mesh(
-        new THREE.ConeGeometry(0.54, 1.62, 4),
-        new THREE.MeshBasicMaterial({ color: primary, wireframe: true })
+      const cage = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.62, 0),
+        new THREE.MeshBasicMaterial({ color: primary, wireframe: true, transparent: true, opacity: 0.75 })
       );
-      wire.rotation.x = -Math.PI * 0.5;
-      wire.rotation.z = Math.PI * 0.25;
-      wire.scale.set(1.35, 1, 0.48);
-      craft.add(hull, wire);
+      craft.add(cage);
     } else {
-      // Default: CYBER JET X-1 Delta-Wing Starfighter!
-      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.28, 1.35, 6), hullMat);
-      nose.rotation.x = -Math.PI * 0.5;
-      nose.scale.set(1.05, 1, 0.55);
-
-      const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 12), whiteHotMat);
-      canopy.scale.set(0.85, 0.55, 1.75);
-      canopy.position.set(0, 0.12, -0.05);
-
-      // Swept Delta Wings
-      const wingGeo = new THREE.BoxGeometry(1.42, 0.05, 0.52);
-      const wings = new THREE.Mesh(wingGeo, hullMat);
-      wings.position.set(0, -0.02, 0.22);
-
-      // Glowing Neon Wing Leading Edges
-      const edgeL = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.09), neonMat);
-      edgeL.position.set(-0.38, 0.01, 0.04);
-      edgeL.rotation.y = 0.42;
-      const edgeR = edgeL.clone();
-      edgeR.position.x = 0.38;
-      edgeR.rotation.y = -0.42;
-
-      // Vertical Twin Tail Fins
-      const finL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.38), neonMat);
-      finL.position.set(-0.34, 0.16, 0.42);
-      finL.rotation.z = 0.28;
+      // Default CYBER JET X-1: sleek glowing equator ring + swept side fins
+      const eqRing = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.028, 8, 32), neonMat);
+      eqRing.rotation.x = Math.PI * 0.5;
+      const finL = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.045, 0.26), neonMat);
+      finL.position.set(-0.62, -0.04, 0.1);
+      finL.rotation.y = 0.42;
       const finR = finL.clone();
-      finR.position.x = 0.34;
-      finR.rotation.z = -0.28;
-
-      craft.add(nose, canopy, wings, edgeL, edgeR, finL, finR);
+      finR.position.x = 0.62;
+      finR.rotation.y = -0.42;
+      craft.add(eqRing, finL, finR);
     }
 
-    // Twin Pulsing Plasma Jet Exhaust Cones (for all 4 crafts!)
-    const coneGeo = new THREE.ConeGeometry(0.11, 0.55, 10);
+    // Twin Pulsing Plasma Jet Exhaust Cones behind the orb
+    const coneGeo = new THREE.ConeGeometry(0.085, 0.42, 10);
     const thrL = new THREE.Mesh(coneGeo, flameMat);
     thrL.rotation.x = Math.PI * 0.5;
-    thrL.position.set(-0.22, -0.02, 0.78);
+    thrL.position.set(-0.22, -0.06, 0.64);
     const thrR = thrL.clone();
     thrR.position.x = 0.22;
     craft.add(thrL, thrR);
@@ -524,9 +625,9 @@ export class NeonLaneRenderer {
     this.skyMat.uniforms.uHorizon.value.copy(this.currentSecondary);
     this.sunMat.uniforms.uColorB.value.copy(this.currentSecondary);
 
-    (this.leftRail.material as THREE.MeshBasicMaterial).color.setHex(accentHex);
+    (this.leftRail.material as THREE.MeshStandardMaterial).emissive.setHex(accentHex);
     this.arches.forEach((a, idx) => {
-      (a.material as THREE.MeshBasicMaterial).color.setHex(idx % 2 === 0 ? accentHex : secondaryHex);
+      (a.material as THREE.MeshStandardMaterial).emissive.setHex(idx % 2 === 0 ? accentHex : secondaryHex);
     });
   }
 
@@ -585,14 +686,35 @@ export class NeonLaneRenderer {
     const nowSec = performance.now() * 0.001;
     this.beatEnergy = Math.max(0, this.beatEnergy - dtSec * 3.6);
 
-    // Update shaders & HDR Bloom strength
+    // Smoothly animate internal liquid life gauge, slosh wave & damage flash
+    this.displayLifeRatio += (this.targetLifeRatio - this.displayLifeRatio) * Math.min(1, dtSec * 7.5);
+    this.lifeDamageFlash = Math.max(0, this.lifeDamageFlash - dtSec * 2.8);
+    this.lifeSlosh = Math.max(0, this.lifeSlosh - dtSec * 2.2);
+
+    for (const lm of this.lifeLiquidMats) {
+      lm.uniforms.uFill.value = isLobby ? 1.0 : this.displayLifeRatio;
+      lm.uniforms.uTime.value = nowSec;
+      lm.uniforms.uSlosh.value = this.lifeSlosh;
+      lm.uniforms.uDamageFlash.value = this.lifeDamageFlash;
+    }
+    for (const sm of this.lifeShellMats) {
+      sm.uniforms.uFill.value = isLobby ? 1.0 : this.displayLifeRatio;
+      sm.uniforms.uTime.value = nowSec;
+      sm.uniforms.uDamageFlash.value = this.lifeDamageFlash;
+    }
+
+    // Tint ball halo & point light red when life is critical or taking damage (zero per-frame allocation)
+    const critFactor = isLobby ? 0 : Math.max(this.lifeDamageFlash, Math.max(0, 1 - this.displayLifeRatio / 0.35));
+    this.ballHalo.material.color.copy(this.currentSkinColor).lerp(this.tmpDangerCol, critFactor * 0.85);
+    this.ballLight.color.copy(this.currentSkinColor).lerp(this.tmpDangerCol, critFactor * 0.85);
+
+    // Update shaders
     this.skyMat.uniforms.uTime.value = nowSec;
     this.sunMat.uniforms.uTime.value = nowSec;
     this.floorMat.uniforms.uScrollZ.value = ball.z;
     this.floorMat.uniforms.uBeat.value = this.beatEnergy + (feverActive ? 0.55 : 0);
-    this.bloomPass.strength = feverActive ? 1.35 : 0.92 + this.beatEnergy * 0.25;
 
-    const targetHorizon = feverActive ? new THREE.Color(0xfacc15) : this.currentSecondary;
+    const targetHorizon = feverActive ? this.tmpFeverHorizon : this.currentSecondary;
     this.skyMat.uniforms.uHorizon.value.lerp(targetHorizon, Math.min(1, dtSec * 3.5));
 
     // Aerodynamic Cyber Hover-Craft Flight Banking, Pitch & 360 Barrel Roll!
@@ -627,7 +749,7 @@ export class NeonLaneRenderer {
     }
 
     this.ballHalo.position.copy(this.mainBallGroup.position);
-    const haloScale = 1.75 + this.beatEnergy * 0.65 + (feverActive ? 0.45 : 0);
+    const haloScale = 1.12 + this.beatEnergy * 0.25 + (feverActive ? 0.22 : 0);
     this.ballHalo.scale.set(haloScale, haloScale, 1);
     this.ballLight.position.set(this.mainBallGroup.position.x, ballY + 1.5, ball.z + 0.8);
 
@@ -699,7 +821,7 @@ export class NeonLaneRenderer {
     }
 
     this.cameraController.update(dtSec, this.mainBallGroup.position.x, ball.y, ball.z, feverActive, isLobby);
-    this.composer.render();
+    this.renderer.render(this.scene, this.camera);
   }
 
   resize(): void {
@@ -707,8 +829,6 @@ export class NeonLaneRenderer {
     const w = parent ? parent.clientWidth : window.innerWidth;
     const h = parent ? parent.clientHeight : window.innerHeight;
     this.renderer.setSize(w, h, false);
-    this.composer.setSize(w, h);
-    this.bloomPass.resolution.set(w, h);
     this.cameraController.resize(w, h);
   }
 }

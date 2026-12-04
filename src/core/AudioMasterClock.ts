@@ -20,11 +20,11 @@ export class AudioMasterClock {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AC();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.85;
+      this.masterGain.gain.value = 1.0;
       this.masterGain.connect(this.ctx.destination);
     }
     if (this.ctx.state !== 'running') {
-      this.ctx.resume().catch(() => {});
+      void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
   }
@@ -56,15 +56,24 @@ export class AudioMasterClock {
     this.playbackRate = rate;
     this.pausedOffsetSec = Math.max(0, offsetSec);
 
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.playbackRate.value = rate;
-    src.connect(this.masterGain!);
-    const now = ctx.currentTime;
-    src.start(now, this.pausedOffsetSec);
-    this.musicSource = src;
-    this.startAudioTime = now - this.pausedOffsetSec / rate;
-    this.running = true;
+    const startNow = () => {
+      if (!this.activeBuffer || this.musicSource) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.playbackRate.value = rate;
+      src.connect(this.masterGain!);
+      const now = ctx.currentTime;
+      src.start(now, this.pausedOffsetSec);
+      this.musicSource = src;
+      this.startAudioTime = now - this.pausedOffsetSec / rate;
+      this.running = true;
+    };
+
+    if (ctx.state === 'suspended') {
+      ctx.resume().then(startNow).catch(startNow);
+    } else {
+      startNow();
+    }
   }
 
   pause(): number {

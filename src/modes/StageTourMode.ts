@@ -20,7 +20,8 @@ export class StageTourMode {
 
   async loadBuiltinStage(ctx: AudioContext, trackId: string): Promise<LoadedStage> {
     const track = BUILTIN_TRACKS.find((t) => t.id === trackId) || BUILTIN_TRACKS[0];
-    let buffer = this.bufferCache.get(track.id);
+    const cacheKey = track.audioUrl || track.id;
+    let buffer = this.bufferCache.get(cacheKey);
     let usedRealAudio = false;
 
     if (!buffer && track.audioUrl) {
@@ -29,7 +30,7 @@ export class StageTourMode {
         if (resp.ok) {
           const arrBuf = await resp.arrayBuffer();
           buffer = await ctx.decodeAudioData(arrBuf);
-          this.bufferCache.set(track.id, buffer);
+          this.bufferCache.set(cacheKey, buffer);
           usedRealAudio = true;
         }
       } catch {
@@ -41,7 +42,7 @@ export class StageTourMode {
 
     if (!buffer) {
       buffer = this.generator.synthesizeOriginalTrack(ctx, track);
-      this.bufferCache.set(track.id, buffer);
+      this.bufferCache.set(cacheKey, buffer);
     }
 
     const effectiveTrack: TrackSpec = usedRealAudio
@@ -49,7 +50,7 @@ export class StageTourMode {
       : track;
 
     const nodes = usedRealAudio
-      ? this.generator.generateFromAudioBuffer(buffer, track.difficulty)
+      ? this.generator.generateFromAudioBuffer(buffer, track.difficulty, track.bpm, track.seed)
       : this.generator.generateProceduralChart(
           track.bpm,
           track.durationSec,
@@ -70,10 +71,12 @@ export class StageTourMode {
     const title = file.name.replace(/\.[^.]+$/, '').slice(0, 24).toUpperCase();
     const track: TrackSpec = {
       id: `custom_${Date.now()}`,
+      stageNo: 0,
       title: title || 'MY CUSTOM TRACK',
       artist: 'LOCAL AUDIO · 3-BAND FFT',
       genre: 'Custom MP3/WAV',
       bpm: 128,
+      speedMult: 1.0,
       durationSec: buffer.duration,
       difficulty,
       accentHex: 0x22d3ee,

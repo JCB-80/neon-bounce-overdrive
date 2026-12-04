@@ -4,31 +4,29 @@ import type { JudgeGrade } from '../gameplay/LandingJudge';
 export class SfxSynthesizer {
   constructor(private readonly clock: AudioMasterClock) {}
 
-  playLanding(grade: JudgeGrade, combo: number, isSpring: boolean): void {
+  playLanding(grade: JudgeGrade, _combo: number, isSpring: boolean): void {
     const ctx = this.clock.getContext();
     if (ctx.state !== 'running') return;
     const t = ctx.currentTime;
     const dest = this.clock.getMasterGain();
 
+    // Subtle percussive accents only — never drown out the real music with loud electronic beeps!
     if (grade === 'MISS') {
-      this.tone(ctx, dest, 180, 75, 0.24, 'sawtooth', 0.16, t);
+      this.tone(ctx, dest, 140, 68, 0.14, 'triangle', 0.08, t);
       return;
     }
 
     if (isSpring) {
-      this.tone(ctx, dest, 320, 960, 0.22, 'triangle', 0.22, t);
-      this.tone(ctx, dest, 640, 1280, 0.16, 'sine', 0.14, t + 0.04);
+      this.tone(ctx, dest, 280, 560, 0.11, 'sine', 0.06, t);
       return;
     }
 
-    const scaleBoost = Math.min(12, combo) * 28;
     if (grade === 'PERFECT') {
-      this.tone(ctx, dest, 520 + scaleBoost, 780 + scaleBoost, 0.09, 'triangle', 0.18, t);
-      this.tone(ctx, dest, 1040 + scaleBoost, 1320 + scaleBoost, 0.07, 'sine', 0.11, t + 0.015);
+      this.tone(ctx, dest, 180, 95, 0.035, 'sine', 0.045, t);
     } else if (grade === 'GREAT') {
-      this.tone(ctx, dest, 420 + scaleBoost * 0.5, 520 + scaleBoost * 0.5, 0.075, 'sine', 0.13, t);
+      this.tone(ctx, dest, 150, 85, 0.03, 'sine', 0.032, t);
     } else if (grade === 'SPARK_SAVE') {
-      this.tone(ctx, dest, 340, 620, 0.11, 'square', 0.11, t);
+      this.tone(ctx, dest, 220, 140, 0.045, 'triangle', 0.035, t);
     }
   }
 
@@ -36,13 +34,13 @@ export class SfxSynthesizer {
     const ctx = this.clock.getContext();
     if (ctx.state !== 'running') return;
     const t = ctx.currentTime;
-    this.tone(ctx, this.clock.getMasterGain(), 150, 95, 0.14, 'sawtooth', 0.16, t);
+    this.tone(ctx, this.clock.getMasterGain(), 130, 72, 0.1, 'triangle', 0.075, t);
   }
 
   playCalibTick(): void {
     const ctx = this.clock.getContext();
     if (ctx.state !== 'running') return;
-    this.tone(ctx, this.clock.getMasterGain(), 880, 880, 0.045, 'sine', 0.24, ctx.currentTime);
+    this.tone(ctx, this.clock.getMasterGain(), 880, 880, 0.04, 'sine', 0.16, ctx.currentTime);
   }
 
   playFeverStart(): void {
@@ -50,8 +48,8 @@ export class SfxSynthesizer {
     if (ctx.state !== 'running') return;
     const t = ctx.currentTime;
     const dest = this.clock.getMasterGain();
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
-      this.tone(ctx, dest, f, f * 1.05, 0.18, 'triangle', 0.14, t + idx * 0.045);
+    [523.25, 659.25, 783.99].forEach((f, idx) => {
+      this.tone(ctx, dest, f, f * 1.02, 0.11, 'sine', 0.05, t + idx * 0.04);
     });
   }
 

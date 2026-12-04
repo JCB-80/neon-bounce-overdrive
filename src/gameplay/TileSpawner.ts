@@ -6,10 +6,15 @@ export interface PooledTileVisual {
   group: THREE.Group;
   mainMesh: THREE.Mesh;
   mainRim: THREE.Mesh;
+  mainBase: THREE.Mesh;
+  rampMesh: THREE.Mesh;
+  railGuardL: THREE.Mesh;
+  railGuardR: THREE.Mesh;
   mirrorMesh: THREE.Mesh;
   mirrorRim: THREE.Mesh;
   hoopMesh: THREE.Mesh;
   hoopInner: THREE.Mesh;
+  barrierGroup: THREE.Group;
   glitchMesh: THREE.Mesh;
   glitchRing: THREE.Mesh;
   rippleMesh: THREE.Mesh;
@@ -92,12 +97,17 @@ export class TileSpawner {
   private readonly pool: PooledTileVisual[] = [];
   private readonly activeMap = new Map<number, PooledTileVisual>();
 
-  private readonly padGeo = new THREE.BoxGeometry(GAME_CONFIG.TILE_HALF_WIDTH * 2, 0.24, GAME_CONFIG.TILE_DEPTH);
-  private readonly rimGeo = new THREE.BoxGeometry(GAME_CONFIG.TILE_HALF_WIDTH * 2 + 0.12, 0.08, GAME_CONFIG.TILE_DEPTH + 0.12);
-  private readonly hoopGeo = new THREE.TorusGeometry(1.1, 0.09, 12, 36);
-  private readonly hoopInnerGeo = new THREE.TorusGeometry(0.85, 0.04, 10, 32);
-  private readonly glitchGeo = new THREE.OctahedronGeometry(0.52, 0);
-  private readonly glitchRingGeo = new THREE.RingGeometry(0.58, 0.74, 24);
+  private readonly padGeo = new THREE.BoxGeometry(GAME_CONFIG.TILE_HALF_WIDTH * 2, 0.30, GAME_CONFIG.TILE_DEPTH);
+  private readonly rimGeo = new THREE.BoxGeometry(GAME_CONFIG.TILE_HALF_WIDTH * 2 + 0.18, 0.14, GAME_CONFIG.TILE_DEPTH + 0.18);
+  private readonly baseGeo = new THREE.CylinderGeometry(GAME_CONFIG.TILE_HALF_WIDTH * 0.88, GAME_CONFIG.TILE_HALF_WIDTH * 0.42, 0.48, 6);
+  private readonly rampGeo = new THREE.BoxGeometry(GAME_CONFIG.TILE_HALF_WIDTH * 1.9, 0.18, GAME_CONFIG.TILE_DEPTH * 1.45);
+  private readonly railGuardGeo = new THREE.BoxGeometry(0.16, 0.44, GAME_CONFIG.TILE_DEPTH);
+  private readonly hoopGeo = new THREE.TorusGeometry(1.45, 0.14, 14, 32);
+  private readonly hoopInnerGeo = new THREE.TorusGeometry(1.12, 0.06, 10, 28);
+  private readonly barrierPillarGeo = new THREE.BoxGeometry(0.22, 2.2, 0.28);
+  private readonly barrierBeamGeo = new THREE.BoxGeometry(1.35, 0.16, 0.14);
+  private readonly glitchGeo = new THREE.OctahedronGeometry(0.46, 0);
+  private readonly glitchRingGeo = new THREE.RingGeometry(0.68, 0.92, 24);
   private readonly rippleGeo = new THREE.RingGeometry(0.75, 1.05, 32);
 
   private readonly texPad = createPadTexture('#38bdf8', 'PAD');
@@ -123,10 +133,55 @@ export class TileSpawner {
       mainMesh.position.y = -0.12;
       group.add(mainMesh);
 
-      const rimMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.9,
+        roughness: 0.25,
+        metalness: 0.85,
+      });
       const mainRim = new THREE.Mesh(this.rimGeo, rimMat);
-      mainRim.position.y = -0.21;
+      mainRim.position.y = -0.24;
       group.add(mainRim);
+
+      // Sculpted 3D Metallic Pedestal Under-Bracket (gives every floating pad real 3D volume!)
+      const baseMat = new THREE.MeshStandardMaterial({
+        color: 0x0b1224,
+        emissive: 0x1e293b,
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+        metalness: 0.9,
+      });
+      const mainBase = new THREE.Mesh(this.baseGeo, baseMat);
+      mainBase.position.y = -0.44;
+      group.add(mainBase);
+
+      // 3D Sloped Jump Launch Ramp for BOOST_SPRING
+      const rampMat = new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        emissive: 0xfacc15,
+        emissiveIntensity: 1.35,
+        roughness: 0.2,
+        metalness: 0.8,
+      });
+      const rampMesh = new THREE.Mesh(this.rampGeo, rampMat);
+      rampMesh.rotation.x = 0.34;
+      rampMesh.visible = false;
+      group.add(rampMesh);
+
+      // 3D Raised Neon Guard Rails for SLIDE_RAIL sliders
+      const guardMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xc084fc,
+        emissiveIntensity: 1.35,
+        roughness: 0.2,
+        metalness: 0.75,
+      });
+      const railGuardL = new THREE.Mesh(this.railGuardGeo, guardMat);
+      const railGuardR = new THREE.Mesh(this.railGuardGeo, guardMat);
+      railGuardL.visible = false;
+      railGuardR.visible = false;
+      group.add(railGuardL, railGuardR);
 
       const mirrorMat = mainMat.clone();
       mirrorMat.map = this.texMirror;
@@ -157,27 +212,45 @@ export class TileSpawner {
       hoopInner.visible = false;
       group.add(hoopInner);
 
-      // Crimson Glitch Hazard + Warning Ring
+      // 3D Tall Crimson Laser Barrier Structure (unmistakable on-beat dodge obstacle!)
+      const barrierGroup = new THREE.Group();
+      const pillarMat = new THREE.MeshStandardMaterial({
+        color: 0x1e1b2e,
+        emissive: 0xf43f5e,
+        emissiveIntensity: 0.85,
+        roughness: 0.25,
+        metalness: 0.88,
+      });
+      const laserMat = new THREE.MeshBasicMaterial({ color: 0xff1e56 });
+      const postL = new THREE.Mesh(this.barrierPillarGeo, pillarMat);
+      postL.position.set(-0.62, 1.05, 0);
+      const postR = new THREE.Mesh(this.barrierPillarGeo, pillarMat);
+      postR.position.set(0.62, 1.05, 0);
+      const beamLow = new THREE.Mesh(this.barrierBeamGeo, laserMat);
+      beamLow.position.set(0, 0.72, 0);
+      const beamHigh = new THREE.Mesh(this.barrierBeamGeo, laserMat);
+      beamHigh.position.set(0, 1.55, 0);
+
       const glitchMat = new THREE.MeshStandardMaterial({
         color: 0xff1e56,
         emissive: 0xff1e56,
-        emissiveIntensity: 2.2,
+        emissiveIntensity: 1.8,
         roughness: 0.15,
-        metalness: 0.5,
+        metalness: 0.6,
       });
       const glitchMesh = new THREE.Mesh(this.glitchGeo, glitchMat);
-      glitchMesh.position.y = 0.48;
-      glitchMesh.visible = false;
-      group.add(glitchMesh);
+      glitchMesh.position.set(0, 1.14, 0);
 
       const glitchRing = new THREE.Mesh(
         this.glitchRingGeo,
         new THREE.MeshBasicMaterial({ color: 0xff1e56, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
       );
       glitchRing.rotation.x = -Math.PI * 0.5;
-      glitchRing.position.y = 0.04;
-      glitchRing.visible = false;
-      group.add(glitchRing);
+      glitchRing.position.set(0, 0.04, 0);
+
+      barrierGroup.add(postL, postR, beamLow, beamHigh, glitchMesh, glitchRing);
+      barrierGroup.visible = false;
+      group.add(barrierGroup);
 
       // Expanding HDR Landing Shockwave Ring
       const rippleMesh = new THREE.Mesh(
@@ -202,10 +275,15 @@ export class TileSpawner {
         group,
         mainMesh,
         mainRim,
+        mainBase,
+        rampMesh,
+        railGuardL,
+        railGuardR,
         mirrorMesh,
         mirrorRim,
         hoopMesh,
         hoopInner,
+        barrierGroup,
         glitchMesh,
         glitchRing,
         rippleMesh,
@@ -260,9 +338,10 @@ export class TileSpawner {
         if (!vis) break;
         vis.nodeIndex = i;
         this.activeMap.set(i, vis);
-        this.configureTile(vis, n, accentHex, secondaryHex, feverActive);
+        const nextNode = i + 1 < nodes.length ? nodes[i + 1] : null;
+        this.configureTile(vis, n, nextNode, accentHex, secondaryHex, feverActive);
       } else {
-        if (vis.glitchMesh.visible) {
+        if (vis.barrierGroup.visible) {
           vis.glitchMesh.rotation.y += 0.09;
           vis.glitchMesh.rotation.x += 0.05;
           vis.glitchRing.rotation.z -= 0.07;
@@ -273,8 +352,9 @@ export class TileSpawner {
         }
         if (vis.hitBounce > 0) {
           vis.hitBounce = Math.max(0, vis.hitBounce - 0.08);
-          vis.mainMesh.position.y = -0.12 - vis.hitBounce * 0.28;
-          vis.mainRim.position.y = -0.21 - vis.hitBounce * 0.28;
+          vis.mainMesh.position.y = -0.14 - vis.hitBounce * 0.28;
+          vis.mainRim.position.y = -0.24 - vis.hitBounce * 0.28;
+          vis.mainBase.position.y = -0.44 - vis.hitBounce * 0.28;
         }
         if (vis.rippleLife > 0) {
           vis.rippleLife = Math.max(0, vis.rippleLife - 0.045);
@@ -317,6 +397,7 @@ export class TileSpawner {
   private configureTile(
     vis: PooledTileVisual,
     node: BeatNode,
+    nextNode: BeatNode | null,
     accentHex: number,
     secondaryHex: number,
     feverActive: boolean
@@ -326,11 +407,33 @@ export class TileSpawner {
     vis.rippleLife = 0;
     vis.rippleMesh.visible = false;
 
-    const zScale = node.isRail ? 3.4 : 1;
-    vis.mainMesh.position.set(node.xPos, -0.12, 0);
+    let zScale = 1;
+    let zOffset = 0;
+    if (node.isRail && nextNode && nextNode.isRail) {
+      const span = Math.max(GAME_CONFIG.TILE_DEPTH, Math.abs(nextNode.zPos - node.zPos));
+      zScale = Math.min(6.5, span / GAME_CONFIG.TILE_DEPTH + 0.4);
+      zOffset = -span * 0.42;
+    } else if (node.isRail) {
+      zScale = 2.6;
+    }
+    vis.mainMesh.position.set(node.xPos, -0.14, zOffset);
     vis.mainMesh.scale.set(1, 1, zScale);
-    vis.mainRim.position.set(node.xPos, -0.21, 0);
+    vis.mainRim.position.set(node.xPos, -0.24, zOffset);
     vis.mainRim.scale.set(1, 1, zScale);
+    vis.mainBase.position.set(node.xPos, -0.44, zOffset);
+    vis.mainBase.scale.set(1, 1, Math.min(2.2, zScale * 0.7));
+
+    if (node.isRail) {
+      vis.railGuardL.visible = true;
+      vis.railGuardR.visible = true;
+      vis.railGuardL.position.set(node.xPos - GAME_CONFIG.TILE_HALF_WIDTH + 0.06, 0.12, zOffset);
+      vis.railGuardR.position.set(node.xPos + GAME_CONFIG.TILE_HALF_WIDTH - 0.06, 0.12, zOffset);
+      vis.railGuardL.scale.set(1, 1, zScale);
+      vis.railGuardR.scale.set(1, 1, zScale);
+    } else {
+      vis.railGuardL.visible = false;
+      vis.railGuardR.visible = false;
+    }
 
     const baseColor = feverActive
       ? 0xfacc15
@@ -354,8 +457,9 @@ export class TileSpawner {
     mat.map = tex;
     mat.emissiveMap = tex;
     mat.emissive.setHex(baseColor);
-    mat.emissiveIntensity = feverActive ? 1.85 : node.isSpring ? 1.75 : 1.25;
-    (vis.mainRim.material as THREE.MeshBasicMaterial).color.setHex(baseColor);
+    mat.emissiveIntensity = feverActive ? 1.45 : node.isSpring ? 1.4 : 0.95;
+    (vis.mainRim.material as THREE.MeshStandardMaterial).emissive.setHex(baseColor);
+    (vis.railGuardL.material as THREE.MeshStandardMaterial).emissive.setHex(baseColor);
 
     if (node.isMirrorSplit) {
       vis.mirrorMesh.visible = true;
@@ -368,23 +472,25 @@ export class TileSpawner {
     }
 
     if (node.isSpring) {
+      vis.rampMesh.visible = true;
+      vis.rampMesh.position.set(node.xPos, 0.24, -0.22);
       vis.hoopMesh.visible = true;
       vis.hoopInner.visible = true;
-      vis.hoopMesh.position.set(node.xPos, 2.55, -3.5);
-      vis.hoopInner.position.set(node.xPos, 2.55, -3.5);
+      const midZ = nextNode ? (nextNode.zPos - node.zPos) * 0.5 : -3.5;
+      const midX = nextNode ? (node.xPos + nextNode.xPos) * 0.5 : node.xPos;
+      vis.hoopMesh.position.set(midX, 2.75, midZ);
+      vis.hoopInner.position.set(midX, 2.75, midZ);
     } else {
+      vis.rampMesh.visible = false;
       vis.hoopMesh.visible = false;
       vis.hoopInner.visible = false;
     }
 
     if (node.glitchX !== null) {
-      vis.glitchMesh.visible = true;
-      vis.glitchRing.visible = true;
-      vis.glitchMesh.position.set(node.glitchX, 0.5, 0);
-      vis.glitchRing.position.set(node.glitchX, 0.04, 0);
+      vis.barrierGroup.visible = true;
+      vis.barrierGroup.position.set(node.glitchX, 0, 0);
     } else {
-      vis.glitchMesh.visible = false;
-      vis.glitchRing.visible = false;
+      vis.barrierGroup.visible = false;
     }
   }
 }

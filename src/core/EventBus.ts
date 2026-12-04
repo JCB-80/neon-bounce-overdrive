@@ -12,8 +12,10 @@ export interface GameEventMap {
     isSpring: boolean;
     isSplit: boolean;
     isRail: boolean;
+    dodgedGlitch?: boolean;
   };
   'glitch:hit': { x: number; z: number };
+  'shield:blocked': { remainShields: number };
   'fever:changed': { active: boolean; gauge: number; multiplier: number };
   'beat:pulse': { intensity: number };
   'hud:update': {
@@ -23,10 +25,15 @@ export interface GameEventMap {
     progress: number;
     feverGauge: number;
     feverActive: boolean;
+    life: number;
+    maxLife: number;
+    shields: number;
     speedMult: number;
     ghostDelta: number | null;
+    actionPrompt: 'NONE' | 'HOLD_SLIDE' | 'HOLD_WARNING' | 'BEAT_JUMP';
+    holdCharge: number;
   };
-  'run:miss': { canFreeRevive: boolean; songTimeSec: number };
+  'run:miss': { canFreeRevive: boolean; canReviveMore: boolean; songTimeSec: number };
   'run:complete': {
     trackId: string;
     cleared: boolean;
