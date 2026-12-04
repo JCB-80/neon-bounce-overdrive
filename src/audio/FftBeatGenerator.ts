@@ -201,6 +201,18 @@ export class FftBeatGenerator {
       nextRequiredGap = type === 'BOOST_SPRING' ? Math.max(minInterval * 1.65, 0.44) : minInterval;
     }
 
+    // Musical Rest -> Jump Ramp pass:
+    // Whenever there is a musical rest / long gap before the next note (dtNext >= restThreshold),
+    // convert the takeoff note into a 3D BOOST_SPRING Jump Ramp so the ball flies over the rest and lands on the next note!
+    const restThreshold =
+      difficulty === 'INSANE' ? 0.34 : difficulty === 'HARD' ? 0.40 : difficulty === 'NORMAL' ? 0.48 : 0.56;
+    for (let i = 4; i < nodes.length - 1; i++) {
+      const gap = nodes[i + 1].timeSec - nodes[i].timeSec;
+      if (gap >= restThreshold && !nodes[i].isRail && !nodes[i].isMirrorSplit) {
+        nodes[i] = this.makeNode(nodes[i].index, nodes[i].timeSec, nodes[i].xPos, 'BOOST_SPRING', nodes[i].glitchX);
+      }
+    }
+
     return nodes;
   }
 

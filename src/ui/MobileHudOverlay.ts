@@ -149,7 +149,7 @@ export class MobileHudOverlay {
       .nb-action-banner.jump { border-color: #facc15; color: #fef08a; box-shadow: 0 0 18px rgba(250,204,21,0.55); }
       .nb-hold-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; margin-top: 5px; }
       .nb-hold-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#c084fc,#38bdf8,#facc15); transition: width .06s linear; }
-      .nb-swipe-hint { align-self: center; padding: 8px 16px; border-radius: 999px; background: rgba(15,23,42,0.65); border: 1px solid rgba(56,189,248,0.3); font-size: 11px; font-weight: 700; color: #bae6fd; margin-bottom: 22px; }
+      .nb-swipe-hint { align-self: center; padding: 8px 16px; border-radius: 999px; background: rgba(15,23,42,0.65); border: 1px solid rgba(56,189,248,0.3); font-size: 11px; font-weight: 700; color: #bae6fd; margin-bottom: 18px; }
       /* Modal Backdrop */
       .nb-modal-bg { pointer-events: auto; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 18px; z-index: 20; }
       .nb-card { width: 100%; max-width: 380px; padding: 18px; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; }
@@ -206,7 +206,7 @@ export class MobileHudOverlay {
         <div id="nb-action-text">〰️ HOLD! 길게 누르며 슬라이드</div>
         <div class="nb-hold-bar"><div class="nb-hold-fill" id="nb-hold-fill"></div></div>
       </div>
-      <div class="nb-swipe-hint" id="nb-swipe-hint">◀ 드래그 · 〰️ 슬라이더 길게 누르기(Space) ▶</div>
+      <div class="nb-swipe-hint" id="nb-swipe-hint">◀ 한 손 드래그 · 슬라이더 꾹 누르기 · 점프/회피 ▶</div>
     `;
     this.root.appendChild(this.ingameEl);
 
