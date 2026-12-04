@@ -21,6 +21,16 @@ interface SparkParticle {
   color: string;
 }
 
+interface SonicRing {
+  x: number;
+  y: number;
+  r: number;
+  maxR: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
 export interface SekaiRenderState {
   songTimeSec: number;
   notes: readonly SekaiNote[];
@@ -52,10 +62,15 @@ export class SekaiStageRenderer {
   private dpr = 1;
   private readonly bursts: HitBurst[] = [];
   private readonly sparks: SparkParticle[] = [];
+  private readonly sonicRings: SonicRing[] = [];
+  private readonly eqPeaks: number[] = Array(12).fill(0);
   private readonly laneFlash = [0, 0, 0];
   private beatPulse = 0;
   private cachedBgNormal: CanvasGradient | null = null;
   private cachedBgFever: CanvasGradient | null = null;
+  private wooferCabSprite: HTMLCanvasElement | null = null;
+  private wooferCabW = 58;
+  private wooferCabH = 186;
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     const c = canvas.getContext('2d', { alpha: false, desynchronized: true });
@@ -85,6 +100,155 @@ export class SekaiStageRenderer {
     gFev.addColorStop(0.5, '#140c29');
     gFev.addColorStop(1, '#03040a');
     this.cachedBgFever = gFev;
+
+    this.bakeWooferCabinetSprite();
+  }
+
+  /** Pre-renders high-detail 3D brushed-metal & carbon-kevlar concert subwoofer cabinet once per resize */
+  private bakeWooferCabinetSprite(): void {
+    const cabW = Math.round(Math.max(52, Math.min(72, this.width * 0.145)));
+    const cabH = Math.round(Math.max(172, Math.min(228, this.height * 0.255)));
+    this.wooferCabW = cabW;
+    this.wooferCabH = cabH;
+
+    const scale = 2;
+    const off = document.createElement('canvas');
+    off.width = cabW * scale;
+    off.height = cabH * scale;
+    const g = off.getContext('2d');
+    if (!g) return;
+    g.scale(scale, scale);
+
+    // 1. Outer heavy-duty touring enclosure (3D beveled gunmetal chassis)
+    const bodyGrad = g.createLinearGradient(0, 0, cabW, cabH);
+    bodyGrad.addColorStop(0, '#273247');
+    bodyGrad.addColorStop(0.18, '#111827');
+    bodyGrad.addColorStop(0.82, '#070b14');
+    bodyGrad.addColorStop(1, '#1e293b');
+    g.fillStyle = bodyGrad;
+    g.beginPath();
+    g.roundRect(1, 1, cabW - 2, cabH - 2, 10);
+    g.fill();
+
+    // Specular aluminum top-left bevel + dark bottom-right rim
+    g.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    g.lineWidth = 1.4;
+    g.beginPath();
+    g.roundRect(1.5, 1.5, cabW - 3, cabH - 3, 9.5);
+    g.stroke();
+
+    // 2. Recessed acoustic baffle plate with subtle carbon-weave micro-texture
+    const pad = 5;
+    const innerW = cabW - pad * 2;
+    const innerH = cabH - pad * 2;
+    const baffleGrad = g.createLinearGradient(pad, pad, pad + innerW, pad + innerH);
+    baffleGrad.addColorStop(0, '#0b1120');
+    baffleGrad.addColorStop(0.5, '#060913');
+    baffleGrad.addColorStop(1, '#0f172a');
+    g.fillStyle = baffleGrad;
+    g.beginPath();
+    g.roundRect(pad, pad, innerW, innerH, 6);
+    g.fill();
+
+    // Subtle carbon diagonal weave lines clipped inside baffle
+    g.save();
+    g.beginPath();
+    g.roundRect(pad, pad, innerW, innerH, 6);
+    g.clip();
+    g.strokeStyle = 'rgba(148, 163, 184, 0.055)';
+    g.lineWidth = 1;
+    for (let d = -innerH; d < innerW + innerH; d += 5) {
+      g.beginPath();
+      g.moveTo(pad + d, pad);
+      g.lineTo(pad + d - innerH * 0.4, pad + innerH);
+      g.stroke();
+    }
+    g.restore();
+
+    // Inner bevel shadow
+    g.strokeStyle = 'rgba(0, 0, 0, 0.8)';
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.roundRect(pad + 0.5, pad + 0.5, innerW - 1, innerH - 1, 5.5);
+    g.stroke();
+
+    // 3. Top VU Meter dark glass housing
+    g.fillStyle = '#02040a';
+    g.beginPath();
+    g.roundRect(pad + 4, pad + 5, innerW - 8, 13, 3);
+    g.fill();
+    g.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    g.lineWidth = 0.8;
+    g.stroke();
+
+    // 4. Recessed aluminum driver mounting rings + hex bolts
+    const cx = cabW * 0.5;
+    const drivers = [
+      { cy: cabH * 0.34, r: cabW * 0.31 }, // Upper Mid-Bass Driver
+      { cy: cabH * 0.67, r: cabW * 0.38 }, // Lower 18" Heavy Subwoofer
+    ];
+    for (const drv of drivers) {
+      // Deep housing cavity
+      const cavGrad = g.createRadialGradient(cx, drv.cy, drv.r * 0.2, cx, drv.cy, drv.r + 3.5);
+      cavGrad.addColorStop(0, '#020409');
+      cavGrad.addColorStop(0.8, '#0b1220');
+      cavGrad.addColorStop(1, '#334155');
+      g.fillStyle = cavGrad;
+      g.beginPath();
+      g.arc(cx, drv.cy, drv.r + 3.5, 0, Math.PI * 2);
+      g.fill();
+
+      // Brushed metal mounting flange
+      g.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+      g.lineWidth = 1.3;
+      g.beginPath();
+      g.arc(cx, drv.cy, drv.r + 2.4, 0, Math.PI * 2);
+      g.stroke();
+
+      // 4 titanium driver mounting screws
+      for (let b = 0; b < 4; b++) {
+        const ang = Math.PI * 0.25 + (b * Math.PI) / 2;
+        const bx = cx + Math.cos(ang) * (drv.r + 2.2);
+        const by = drv.cy + Math.sin(ang) * (drv.r + 2.2);
+        g.fillStyle = '#64748b';
+        g.beginPath();
+        g.arc(bx, by, 1.4, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#e2e8f0';
+        g.beginPath();
+        g.arc(bx - 0.4, by - 0.4, 0.55, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    // 5. Bottom Dual Acoustic Bass-Reflex Ports
+    const portY = cabH - 14;
+    for (const px of [cx - cabW * 0.19, cx + cabW * 0.19]) {
+      const pGrad = g.createRadialGradient(px, portY, 1, px, portY, 5.5);
+      pGrad.addColorStop(0, '#000000');
+      pGrad.addColorStop(0.75, '#0a0f1d');
+      pGrad.addColorStop(1, '#334155');
+      g.fillStyle = pGrad;
+      g.beginPath();
+      g.arc(px, portY, 5.2, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // 6. 4 Corner Heavy Touring Enclosure Bolts
+    for (const bx of [5.5, cabW - 5.5]) {
+      for (const by of [5.5, cabH - 5.5]) {
+        g.fillStyle = '#475569';
+        g.beginPath();
+        g.arc(bx, by, 2.0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = '#cbd5e1';
+        g.beginPath();
+        g.arc(bx - 0.5, by - 0.5, 0.7, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    this.wooferCabSprite = off;
   }
 
   triggerHit(lane: 0 | 1 | 2, grade: SekaiJudgeGrade, isCritical: boolean, isFlick: boolean, scoreDelta = 0): void {
@@ -129,6 +293,23 @@ export class SekaiStageRenderer {
         }
       }
       if (this.sparks.length > 60) this.sparks.splice(0, this.sparks.length - 60);
+
+      // Spawn expanding sonic bass shockwaves from both subwoofer cones
+      const cabW = this.wooferCabW;
+      const cabY = this.height * 0.48;
+      const subY = cabY + this.wooferCabH * 0.67;
+      for (const wx of [4 + cabW * 0.5, this.width - 4 - cabW * 0.5]) {
+        this.sonicRings.push({
+          x: wx,
+          y: subY,
+          r: cabW * 0.34,
+          maxR: cabW * (isCritical ? 1.55 : 1.15),
+          life: 0.38,
+          maxLife: 0.38,
+          color: isCritical ? '#fde047' : '#38bdf8',
+        });
+      }
+      if (this.sonicRings.length > 14) this.sonicRings.splice(0, this.sonicRings.length - 14);
     }
   }
 
@@ -181,103 +362,340 @@ export class SekaiStageRenderer {
     // Optional Monetizable Stage Decors (only rendered if purchased & placed by the player!)
     const hasDecor = (id: StageDecorId) => st.equippedDecors.includes(id);
 
-    // [Decor 1] 💡 Club Moving Spotlights
+    // [Decor 1] 💡 Pro Truss-Mounted Club Moving-Head Spotlights
     if (hasDecor('club_spotlights')) {
       ctx.save();
-      const angleL = -0.35 + Math.sin(nowSec * 1.6) * 0.32;
-      const angleR = 0.35 - Math.sin(nowSec * 1.45 + 1.1) * 0.32;
-      const drawBeam = (ox: number, ang: number, col: string) => {
-        ctx.save();
-        ctx.translate(ox, 0);
-        ctx.rotate(ang);
-        const grad = ctx.createLinearGradient(0, 0, 0, h * 0.85);
-        grad.addColorStop(0, col);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.globalAlpha = 0.22 + this.beatPulse * 0.16;
-        ctx.fillStyle = grad;
+      // Overhead metallic stage truss bar
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, 10);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 1;
+      for (let tx = 8; tx < w; tx += 18) {
         ctx.beginPath();
-        ctx.moveTo(-10, 0);
-        ctx.lineTo(10, 0);
-        ctx.lineTo(95, h * 0.85);
-        ctx.lineTo(-95, h * 0.85);
+        ctx.moveTo(tx, 0);
+        ctx.lineTo(tx + 9, 10);
+        ctx.lineTo(tx + 18, 0);
+        ctx.stroke();
+      }
+
+      const angleL = -0.34 + Math.sin(nowSec * 1.55) * 0.34;
+      const angleR = 0.34 - Math.sin(nowSec * 1.42 + 1.15) * 0.34;
+      const drawMovingHead = (ox: number, ang: number, col: string) => {
+        ctx.save();
+        ctx.translate(ox, 10);
+        // Fixture mounting yoke
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(-7, -2, 14, 6);
+
+        ctx.rotate(ang);
+        // Volumetric dual-layer additive light cone (soft wide haze + hot crisp inner core)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const beamH = h * 0.84;
+        const outerGrad = ctx.createLinearGradient(0, 8, 0, beamH);
+        outerGrad.addColorStop(0, col);
+        outerGrad.addColorStop(0.55, col);
+        outerGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.16 + this.beatPulse * 0.14;
+        ctx.fillStyle = outerGrad;
+        ctx.beginPath();
+        ctx.moveTo(-7, 8);
+        ctx.lineTo(7, 8);
+        ctx.lineTo(108, beamH);
+        ctx.lineTo(-108, beamH);
+        ctx.closePath();
+        ctx.fill();
+
+        const coreGrad = ctx.createLinearGradient(0, 8, 0, beamH * 0.78);
+        coreGrad.addColorStop(0, '#ffffff');
+        coreGrad.addColorStop(0.28, col);
+        coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.24 + this.beatPulse * 0.22;
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, 8);
+        ctx.lineTo(3.5, 8);
+        ctx.lineTo(34, beamH * 0.78);
+        ctx.lineTo(-34, beamH * 0.78);
         ctx.closePath();
         ctx.fill();
         ctx.restore();
-      };
-      drawBeam(w * 0.12, angleL, st.feverActive ? '#fde047' : accentCss);
-      drawBeam(w * 0.88, angleR, secCss);
-      ctx.restore();
-    }
 
-    // [Decor 2] ⚡ Cyber Laser Scanner Grid
-    if (hasDecor('laser_grid')) {
-      ctx.save();
-      ctx.lineWidth = 1.6;
-      ctx.globalAlpha = 0.35 + this.beatPulse * 0.3;
-      for (let i = 0; i < 4; i++) {
-        const sweep = Math.sin(nowSec * 2.2 + i * 0.9) * w * 0.42;
-        ctx.strokeStyle = i % 2 === 0 ? accentCss : secCss;
+        // Moving-head cylindrical lamp housing + glowing glass lens
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.moveTo(w * 0.08, h * 0.08);
-        ctx.lineTo(w * 0.5 + sweep, h * 0.72);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(w * 0.92, h * 0.08);
-        ctx.lineTo(w * 0.5 - sweep, h * 0.72);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // [Decor 3] 📊 Dual Side Neon Equalizer Bars
-    if (hasDecor('side_equalizer')) {
-      ctx.save();
-      for (let i = 0; i < 10; i++) {
-        const yBar = h * 0.22 + i * 24;
-        const wave = 0.3 + 0.7 * Math.abs(Math.sin(nowSec * 4.5 + i * 0.65));
-        const barW = (6 + wave * 18 + this.beatPulse * 14) * (st.feverActive ? 1.3 : 1);
-        ctx.fillStyle = st.feverActive ? '#fde047' : i % 2 === 0 ? accentCss : secCss;
-        ctx.globalAlpha = 0.32 + this.beatPulse * 0.25;
-        ctx.fillRect(4, yBar, barW, 9);
-        ctx.fillRect(w - 4 - barW, yBar, barW, 9);
-      }
-      ctx.restore();
-    }
-
-    // [Decor 4] 🔊 Dual Bass Woofer Speakers (thumping left & right speaker cabinets!)
-    if (hasDecor('woofer_speaker')) {
-      ctx.save();
-      const thump = 1 + this.beatPulse * 0.16;
-      const cabW = Math.max(34, w * 0.11);
-      const cabH = 128;
-      const cabY = h * 0.52;
-      const drawWoofer = (x: number) => {
-        ctx.fillStyle = '#0f172a';
-        ctx.strokeStyle = st.feverActive ? '#facc15' : accentCss;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.roundRect(x, cabY, cabW, cabH, 8);
+        ctx.roundRect(-6.5, 0, 13, 11, 3);
         ctx.fill();
         ctx.stroke();
-        for (const cy of [cabY + 34, cabY + 90]) {
-          const rOuter = cabW * 0.38 * thump;
-          const rInner = cabW * 0.16 * thump;
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(0, 11, 5.2, 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawMovingHead(w * 0.14, angleL, st.feverActive ? '#fde047' : accentCss);
+      drawMovingHead(w * 0.86, angleR, secCss);
+      ctx.restore();
+    }
+
+    // [Decor 2] ⚡ Cyber Laser Scanner Grid (Overhead Emitter Pods + Additive Core Beams)
+    if (hasDecor('laser_grid')) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 4; i++) {
+        const sweep = Math.sin(nowSec * 2.3 + i * 0.85) * w * 0.44;
+        const col = st.feverActive ? '#fde047' : i % 2 === 0 ? accentCss : secCss;
+        for (const [ox, tx] of [
+          [w * 0.08, w * 0.5 + sweep],
+          [w * 0.92, w * 0.5 - sweep],
+        ]) {
+          // Outer neon halo
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 4.2;
+          ctx.globalAlpha = 0.16 + this.beatPulse * 0.18;
           ctx.beginPath();
-          ctx.arc(x + cabW * 0.5, cy, rOuter, 0, Math.PI * 2);
-          ctx.fillStyle = '#1e293b';
+          ctx.moveTo(ox, h * 0.06);
+          ctx.lineTo(tx, h * 0.75);
+          ctx.stroke();
+          // Razor white core
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.1;
+          ctx.globalAlpha = 0.55 + this.beatPulse * 0.35;
+          ctx.beginPath();
+          ctx.moveTo(ox, h * 0.06);
+          ctx.lineTo(tx, h * 0.75);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // [Decor 3] 📊 Studio Segmented LED Spectrum Equalizer with Floating Peak-Hold Caps
+    if (hasDecor('side_equalizer')) {
+      ctx.save();
+      const segCount = 6;
+      const segW = 4;
+      const segGap = 2;
+      for (let i = 0; i < 12; i++) {
+        const yBar = h * 0.16 + i * 18;
+        const rawWave = 0.25 + 0.75 * Math.abs(Math.sin(nowSec * 5.2 + i * 0.72));
+        const level = Math.min(1, rawWave * 0.72 + this.beatPulse * 0.48);
+        if (level > this.eqPeaks[i]) {
+          this.eqPeaks[i] = level;
+        } else {
+          this.eqPeaks[i] = Math.max(0, this.eqPeaks[i] - dtSec * 0.65);
+        }
+        const litSegs = Math.max(1, Math.round(level * segCount));
+        const peakSeg = Math.min(segCount - 1, Math.floor(this.eqPeaks[i] * segCount));
+
+        for (let s = 0; s < segCount; s++) {
+          const isLit = s < litSegs;
+          const isPeak = s === peakSeg && this.eqPeaks[i] > 0.12;
+          if (!isLit && !isPeak) continue;
+          const tierCol =
+            isPeak && !isLit
+              ? '#ffffff'
+              : st.feverActive
+                ? '#fde047'
+                : s >= 5
+                  ? '#fb7185'
+                  : s >= 3
+                    ? secCss
+                    : accentCss;
+          ctx.fillStyle = tierCol;
+          ctx.globalAlpha = isPeak && !isLit ? 0.85 : 0.72 + this.beatPulse * 0.24;
+          const lx = 4 + s * (segW + segGap);
+          const rx = w - 4 - (s + 1) * segW - s * segGap;
+          ctx.fillRect(lx, yBar, segW, 10);
+          ctx.fillRect(rx, yBar, segW, 10);
+        }
+      }
+      ctx.restore();
+    }
+
+    // [Decor 4] 🔊 Pro Concert Dual Subwoofer Towers (3D Brushed Metal + Pumping Kevlar Cones + RGB Rings + Sonic Shockwaves)
+    if (hasDecor('woofer_speaker')) {
+      ctx.save();
+      const cabW = this.wooferCabW;
+      const cabH = this.wooferCabH;
+      const cabY = h * 0.48;
+      const thump = 1 + this.beatPulse * 0.19;
+      const ringCol = st.feverActive ? '#fde047' : accentCss;
+      const capCol = st.feverActive ? '#f59e0b' : secCss;
+
+      const drawConcertWooferTower = (x: number, isRight: boolean) => {
+        ctx.save();
+        // Slight inward stage perspective tilt & bass vibration recoil
+        const recoil = this.beatPulse * 2.2 * (isRight ? 1 : -1);
+        ctx.translate(x + recoil, cabY);
+
+        // Ambient rear stage neon wall-wash glow behind cabinet
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const washGrad = ctx.createRadialGradient(cabW * 0.5, cabH * 0.55, 8, cabW * 0.5, cabH * 0.55, cabW * 1.15);
+        washGrad.addColorStop(0, ringCol);
+        washGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.18 + this.beatPulse * 0.26;
+        ctx.fillStyle = washGrad;
+        ctx.fillRect(-cabW * 0.5, -18, cabW * 2, cabH + 36);
+        ctx.restore();
+
+        // 1. Blit pre-baked 3D metallic & carbon cabinet sprite
+        if (this.wooferCabSprite) {
+          ctx.drawImage(this.wooferCabSprite, 0, 0, cabW, cabH);
+        }
+
+        // 2. Inner-edge vertical RGB neon light strip
+        const stripX = isRight ? 2.2 : cabW - 4.4;
+        ctx.fillStyle = ringCol;
+        ctx.globalAlpha = 0.72 + this.beatPulse * 0.28;
+        ctx.fillRect(stripX, 14, 2.2, cabH - 28);
+        ctx.globalAlpha = 1;
+
+        // 3. Top 8-Segment Live VU Peak Meter LEDs
+        const vuPadX = 11;
+        const vuW = cabW - vuPadX * 2;
+        const vuSegs = 8;
+        const vuStep = vuW / vuSegs;
+        const vuLevel = Math.min(1, 0.28 + Math.abs(Math.sin(nowSec * 9.5 + (isRight ? 0.6 : 0))) * 0.32 + this.beatPulse * 0.55);
+        const vuLit = Math.round(vuLevel * vuSegs);
+        for (let v = 0; v < vuSegs; v++) {
+          ctx.fillStyle =
+            v < vuLit
+              ? v >= 6
+                ? '#fb7185'
+                : v >= 4
+                  ? '#facc15'
+                  : '#34d399'
+              : 'rgba(51, 65, 85, 0.35)';
+          ctx.fillRect(vuPadX + v * vuStep + 0.8, 12.5, vuStep - 1.8, 7);
+        }
+
+        // 4. Upper Mid-Bass + Lower 18" Subwoofer Animated 3D Cones
+        const cxCab = cabW * 0.5;
+        const drivers = [
+          { cy: cabH * 0.34, baseR: cabW * 0.30, isSub: false },
+          { cy: cabH * 0.67, baseR: cabW * 0.37, isSub: true },
+        ];
+        for (const drv of drivers) {
+          const r = drv.baseR * (drv.isSub ? thump : 1 + this.beatPulse * 0.12);
+
+          // Outer LED RGB halo ring around surround
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = drv.isSub ? ringCol : capCol;
+          ctx.lineWidth = 2.6 + this.beatPulse * 1.8;
+          ctx.globalAlpha = 0.52 + this.beatPulse * 0.45;
+          ctx.beginPath();
+          ctx.arc(cxCab, drv.cy, drv.baseR + 1.4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // 3D Rubber Surround Ring (radial shaded torus)
+          const surGrad = ctx.createRadialGradient(cxCab - r * 0.2, drv.cy - r * 0.2, r * 0.65, cxCab, drv.cy, r);
+          surGrad.addColorStop(0, '#0f172a');
+          surGrad.addColorStop(0.75, '#334155');
+          surGrad.addColorStop(0.92, '#64748b');
+          surGrad.addColorStop(1, '#090d16');
+          ctx.fillStyle = surGrad;
+          ctx.beginPath();
+          ctx.arc(cxCab, drv.cy, r, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = st.feverActive ? '#fde047' : accentCss;
-          ctx.lineWidth = 2;
+
+          // Kevlar / Carbon Cone Diaphragm (3D concave lighting)
+          const coneR = r * 0.78;
+          const coneGrad = ctx.createRadialGradient(cxCab - coneR * 0.28, drv.cy - coneR * 0.28, 1, cxCab, drv.cy, coneR);
+          coneGrad.addColorStop(0, '#334155');
+          coneGrad.addColorStop(0.45, '#111827');
+          coneGrad.addColorStop(0.85, '#070b14');
+          coneGrad.addColorStop(1, '#1e293b');
+          ctx.fillStyle = coneGrad;
+          ctx.beginPath();
+          ctx.arc(cxCab, drv.cy, coneR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Concentric acoustic cone ribs
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.arc(cxCab, drv.cy, coneR * 0.72, 0, Math.PI * 2);
           ctx.stroke();
           ctx.beginPath();
-          ctx.arc(x + cabW * 0.5, cy, rInner, 0, Math.PI * 2);
-          ctx.fillStyle = st.feverActive ? '#fde047' : secCss;
+          ctx.arc(cxCab, drv.cy, coneR * 0.48, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Glossy Metallic / Neon Center Dust Cap
+          const capR = r * 0.34;
+          const capGrad = ctx.createRadialGradient(
+            cxCab - capR * 0.35,
+            drv.cy - capR * 0.35,
+            0.5,
+            cxCab,
+            drv.cy,
+            capR
+          );
+          capGrad.addColorStop(0, '#ffffff');
+          capGrad.addColorStop(0.32, drv.isSub ? ringCol : capCol);
+          capGrad.addColorStop(0.85, '#0f172a');
+          capGrad.addColorStop(1, '#020617');
+          ctx.fillStyle = capGrad;
+          ctx.beginPath();
+          ctx.arc(cxCab, drv.cy, capR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Crisp glass specular arc on dust cap
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(cxCab, drv.cy, capR * 0.68, Math.PI * 1.12, Math.PI * 1.62);
+          ctx.stroke();
+        }
+
+        // 5. Bottom Acoustic Bass-Reflex Port Inner Bass Glow
+        const portY = cabH - 14;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = ringCol;
+        ctx.globalAlpha = 0.25 + this.beatPulse * 0.65;
+        for (const px of [cxCab - cabW * 0.19, cxCab + cabW * 0.19]) {
+          ctx.beginPath();
+          ctx.arc(px, portY, 3.2 + this.beatPulse * 1.5, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
+
+        ctx.restore();
       };
-      drawWoofer(4);
-      drawWoofer(w - cabW - 4);
+
+      drawConcertWooferTower(3, false);
+      drawConcertWooferTower(w - cabW - 3, true);
+
+      // 6. Expanding Sonic Air-Pressure Shockwave Rings on heavy hits
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = this.sonicRings.length - 1; i >= 0; i--) {
+        const sr = this.sonicRings[i];
+        sr.life -= dtSec;
+        if (sr.life <= 0) {
+          this.sonicRings.splice(i, 1);
+          continue;
+        }
+        const prog = 1 - sr.life / sr.maxLife;
+        const curR = sr.r + (sr.maxR - sr.r) * prog;
+        ctx.strokeStyle = st.feverActive ? '#fde047' : sr.color;
+        ctx.lineWidth = Math.max(0.8, 3.2 * (1 - prog));
+        ctx.globalAlpha = (1 - prog) * 0.55;
+        ctx.beginPath();
+        ctx.arc(sr.x, sr.y, curR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
+      ctx.restore();
+    } else if (this.sonicRings.length > 0) {
+      this.sonicRings.length = 0;
     }
 
     // [Decor 5] 🎆 Concert Pyro Spark Fountains
@@ -344,25 +762,47 @@ export class SekaiStageRenderer {
       ctx.restore();
     }
 
-    // [Decor 8] 🎉 Concert Crowd Glowstick Wave (Project SEKAI Live signature!)
+    // [Decor 8] 🎉 Concert Crowd Glowstick Wave (Project SEKAI Live Penlights with Additive Glow Halo!)
     if (hasDecor('crowd_glowsticks')) {
       ctx.save();
       const stickCols = [accentCss, secCss, '#fde047', '#34d399', '#f472b6'];
       for (let side = 0; side < 2; side++) {
-        for (let k = 0; k < 4; k++) {
-          const bx = side === 0 ? 12 + k * 11 : w - 12 - k * 11;
-          const by = h * 0.94 - (k % 2) * 8;
-          const sway = Math.sin(nowSec * 6.5 + k * 0.9 + side * 1.4) * 0.45;
+        for (let k = 0; k < 5; k++) {
+          const bx = side === 0 ? 10 + k * 10 : w - 10 - k * 10;
+          const by = h * 0.955 - (k % 2) * 7;
+          const sway = Math.sin(nowSec * 6.8 + k * 0.85 + side * 1.4) * 0.42;
+          const col = stickCols[(k + side * 2) % stickCols.length];
+          const len = 24 + this.beatPulse * 9;
           ctx.save();
           ctx.translate(bx, by);
           ctx.rotate(sway);
-          ctx.strokeStyle = stickCols[(k + side * 2) % stickCols.length];
-          ctx.lineWidth = 4;
+          // Handle grip
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(-1.8, -5, 3.6, 8);
+          // Outer additive glow halo
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 8;
           ctx.lineCap = 'round';
-          ctx.globalAlpha = 0.72 + this.beatPulse * 0.25;
+          ctx.globalAlpha = 0.28 + this.beatPulse * 0.25;
           ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(0, -24 - this.beatPulse * 8);
+          ctx.moveTo(0, -5);
+          ctx.lineTo(0, -len);
+          ctx.stroke();
+          // Crisp colored tube
+          ctx.lineWidth = 3.8;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(0, -5);
+          ctx.lineTo(0, -len);
+          ctx.stroke();
+          // Hot white inner filament
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.4;
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(0, -6);
+          ctx.lineTo(0, -len + 1);
           ctx.stroke();
           ctx.restore();
         }
