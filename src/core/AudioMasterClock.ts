@@ -139,28 +139,28 @@ export class AudioMasterClock {
     return this.running;
   }
 
-  /**
-   * High-resolution PLL-smoothed song clock:
-   * Eliminates Windows/Chrome AudioContext.currentTime ~10-20ms buffer quantization judder
-   * so falling notes move at silky-smooth 60/120/144Hz while staying locked to the audio!
-   */
-  getSongTimeSec(): number {
+  /** Call ONCE per requestAnimationFrame with the exact VSync timestamp (nowMs) for butter-smooth note motion! */
+  tickFrame(nowMs: number): number {
     if (!this.running || !this.ctx) return this.pausedOffsetSec;
-    const nowPerf = performance.now();
-    const dtPerf = Math.min(0.05, Math.max(0, (nowPerf - this.lastPerfMs) * 0.001));
-    this.lastPerfMs = nowPerf;
+    const dt = Math.min(0.05, Math.max(0, (nowMs - this.lastPerfMs) * 0.001));
+    this.lastPerfMs = nowMs;
 
     const audioTime = (this.ctx.currentTime - this.startAudioTime) * this.playbackRate;
-    this.smoothSongSec += dtPerf * this.playbackRate;
+    this.smoothSongSec += dt * this.playbackRate;
 
     const drift = audioTime - this.smoothSongSec;
-    if (Math.abs(drift) > 0.04) {
-      // Snap only on large seek/tab-resume jump
+    if (Math.abs(drift) > 0.045) {
       this.smoothSongSec = audioTime;
     } else {
-      // Gentle phase-lock correction (zero visible frame jump!)
-      this.smoothSongSec += drift * 0.12;
+      // Ultra-gentle 3% PLL correction so VSync frame spacing never visibly jumps
+      this.smoothSongSec += drift * 0.03;
     }
+    return this.smoothSongSec - this.syncOffsetSec;
+  }
+
+  /** Read-only current song time (safe to call multiple times per frame on input events) */
+  getSongTimeSec(): number {
+    if (!this.running || !this.ctx) return this.pausedOffsetSec;
     return this.smoothSongSec - this.syncOffsetSec;
   }
 

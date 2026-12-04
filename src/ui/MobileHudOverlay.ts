@@ -12,6 +12,7 @@ import {
 import type { EventBus } from '../core/EventBus';
 import type { GameStateId } from '../core/StateMachine';
 import type { OfflineStorage } from '../services/OfflineStorage';
+import type { ServerRankClient } from '../services/ServerRankClient';
 import type { SocialAuthAdapter, SocialProvider } from '../services/SocialAuthAdapter';
 
 export interface HudCallbacks {
@@ -71,12 +72,22 @@ export class MobileHudOverlay {
     private readonly bus: EventBus,
     private readonly storage: OfflineStorage,
     private readonly auth: SocialAuthAdapter,
+    private readonly serverRank: ServerRankClient,
     private readonly cb: HudCallbacks
   ) {
     this.injectStyles();
     this.buildDom();
     this.bindBus();
     this.renderLobby();
+    void this.syncServerRank();
+  }
+
+  private async syncServerRank(): Promise<void> {
+    const profile = this.auth.getProfile();
+    const snap = await this.serverRank.fetchRank(this.selectedTrackId, profile.userId, profile.nickname);
+    if (snap && !this.lobbyEl.classList.contains('nb-hidden')) {
+      this.renderLobby(false);
+    }
   }
 
   private injectStyles(): void {
@@ -132,13 +143,14 @@ export class MobileHudOverlay {
       /* In-game HUD */
       .nb-ingame { justify-content: space-between; padding: max(26px, env(safe-area-inset-top)) 14px max(20px, env(safe-area-inset-bottom)); }
       .nb-prog-bar { height: 5px; border-radius: 99px; background: rgba(255,255,255,0.14); overflow: hidden; margin-bottom: 10px; }
-      .nb-prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); transition: width .08s linear; }
+      .nb-prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); }
       .nb-hud-top { display: flex; justify-content: space-between; align-items: flex-start; }
       .nb-score { font-size: 28px; font-weight: 900; line-height: 1; text-shadow: 0 0 18px rgba(56,189,248,0.65); }
       .nb-rank-row { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
       .nb-rank-chip { font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 6px; background: linear-gradient(135deg,#38bdf8,#a855f7); color: #fff; min-width: 26px; text-align: center; }
       .nb-rank-bar { width: 96px; height: 6px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.3); overflow: hidden; }
-      .nb-rank-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#fde047); transition: width .12s ease-out; }
+      .nb-rank-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#38bdf8,#f472b6,#fde047); }
+      .nb-server-banner { pointer-events: auto; margin-top: 8px; padding: 7px 11px; border-radius: 12px; background: linear-gradient(135deg, rgba(14,116,144,0.38), rgba(88,28,135,0.38)); border: 1px solid rgba(56,189,248,0.45); display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; color: #e0f2fe; cursor: pointer; }
       .nb-combo { font-size: 12px; font-weight: 900; color: #facc15; margin-top: 3px; }
       .nb-fever-wrap { width: 140px; }
       .nb-fever-label { font-size: 10px; font-weight: 900; color: #38bdf8; text-align: right; margin-bottom: 4px; }
@@ -391,9 +403,11 @@ export class MobileHudOverlay {
     }
   }
 
-  renderLobby(): void {
+  renderLobby(fetchServer = true): void {
     const save = this.storage.getSave();
     const profile = this.auth.getProfile();
+    const srv = this.serverRank.getCached();
+    if (fetchServer) void this.syncServerRank();
 
     const modeTabs: Array<{ id: GameModeId; label: string }> = [
       { id: 'STAGE_TOUR', label: '🎵 스테이지 투어' },
@@ -420,7 +434,15 @@ export class MobileHudOverlay {
 
     const selTrack = BUILTIN_TRACKS.find((t) => t.id === this.selectedTrackId) || BUILTIN_TRACKS[0];
     const selBoard = this.buildTrackLeaderboard(selTrack.id);
-    const top3Html = selBoard.rows
+    const useSrvTrack = srv && srv.trackId === selTrack.id && srv.trackTop10.length > 0;
+    const displayRows = useSrvTrack
+      ? srv.trackTop10.map((r) => ({ ...r, tier: r.rank === 1 ? 'S+' : r.rank <= 3 ? 'S' : 'A' }))
+      : selBoard.rows;
+    const displayMyRank = useSrvTrack ? srv.myTrackRank : selBoard.myRank;
+    const totalBoard = this.buildTotalLeaderboard();
+    const myServerTotalRank = srv ? srv.myTotalRank : totalBoard.myRank;
+    const totalPlayersCount = srv ? srv.totalPlayers : 10;
+    const top3Html = displayRows
       .slice(0, 3)
       .map((r) => {
         const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉';
@@ -432,8 +454,8 @@ export class MobileHudOverlay {
         `;
       })
       .join('');
-    const myBestSel = save.highScores[selTrack.id] || 0;
-    const nextAbove = selBoard.myRank > 1 ? selBoard.rows[selBoard.myRank - 2] : null;
+    const myBestSel = Math.max(save.highScores[selTrack.id] || 0, useSrvTrack ? srv.myTrackScore : 0);
+    const nextAbove = displayMyRank > 1 ? displayRows[displayMyRank - 2] : null;
     const gapText = nextAbove
       ? `#${nextAbove.rank}위까지 +${Math.max(1, nextAbove.score - myBestSel).toLocaleString()}점`
       : '👑 현재 1위 유지 중!';
@@ -466,6 +488,10 @@ export class MobileHudOverlay {
             )
             .join('')}
         </div>
+        <div class="nb-server-banner" id="nb-server-rank-banner">
+          <span>🌐 ${srv ? '서버 실시간' : '로컬'} 내 순위: <strong style="color:#fde047;">전체 #${myServerTotalRank}위</strong> <span style="color:#94a3b8;">/ ${totalPlayersCount}명</span></span>
+          <span style="color:#38bdf8;">선택곡 #${displayMyRank}위 ▸</span>
+        </div>
       </div>
 
       <div class="nb-tracks">
@@ -481,7 +507,7 @@ export class MobileHudOverlay {
           </div>
           <div class="nb-lr-list">${top3Html}</div>
           <div class="nb-lr-me-bar">
-            <span>내 순위 <strong style="color:#facc15;">#${selBoard.myRank}위</strong> (${myBestSel.toLocaleString()}점)</span>
+            <span>내 순위 <strong style="color:#facc15;">#${displayMyRank}위</strong> (${myBestSel.toLocaleString()}점)</span>
             <span style="font-size:10px;color:#94a3b8;">${gapText}</span>
           </div>
         </div>
@@ -530,6 +556,10 @@ export class MobileHudOverlay {
       this.openModal('RANK');
     });
     this.lobbyEl.querySelector('#nb-lobby-rank-card')!.addEventListener('click', () => {
+      this.openModal('RANK');
+    });
+    this.lobbyEl.querySelector('#nb-server-rank-banner')!.addEventListener('click', () => {
+      this.rankTab = 'TOTAL';
       this.openModal('RANK');
     });
     this.lobbyEl.querySelector('#nb-auth-btn')!.addEventListener('click', () => {

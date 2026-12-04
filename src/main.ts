@@ -25,6 +25,7 @@ import { StageTourMode } from './modes/StageTourMode';
 import { SekaiStageRenderer } from './render/SekaiStageRenderer';
 import { BillingAdapter } from './services/BillingAdapter';
 import { OfflineStorage } from './services/OfflineStorage';
+import { ServerRankClient } from './services/ServerRankClient';
 import { SocialAuthAdapter } from './services/SocialAuthAdapter';
 import { MobileHudOverlay } from './ui/MobileHudOverlay';
 
@@ -41,6 +42,7 @@ class NeonBounceSekaiApp {
   private readonly fsm = new StateMachine(this.bus);
   private readonly storage = new OfflineStorage();
   private readonly billing = new BillingAdapter();
+  private readonly serverRank = new ServerRankClient();
   private readonly auth = new SocialAuthAdapter();
   private readonly clock: AudioMasterClock;
   private readonly sfx: SfxSynthesizer;
@@ -95,7 +97,7 @@ class NeonBounceSekaiApp {
       onLaneRelease: (lane) => this.handleLaneRelease(lane),
     });
 
-    this.hud = new MobileHudOverlay(hudRoot, this.bus, this.storage, this.auth, {
+    this.hud = new MobileHudOverlay(hudRoot, this.bus, this.storage, this.auth, this.serverRank, {
       onStartPlay: (trackId, mode) => void this.startBuiltinRun(trackId, mode),
       onCustomAudioSelected: () => {},
       onEquipOrBuySkin: (skinId, price) => this.storage.unlockOrEquipSkin(skinId, price),
@@ -291,9 +293,11 @@ class NeonBounceSekaiApp {
     const gemsEarned = this.storage.getSave().adFreePass ? baseGems * 2 : baseGems;
     this.storage.addGems(gemsEarned);
 
-    const trackId = this.activeStage?.track.id ?? 'neon_pulse';
+    const trackId = this.activeStage?.track.id ?? 'st01_funky_overdrive';
     if (this.activeStage) {
       this.storage.recordTrackResult(trackId, this.score, []);
+      const prof = this.auth.getProfile();
+      void this.serverRank.submitScore(trackId, prof.userId, prof.nickname, this.score);
     }
 
     const isFullCombo = cleared && this.goods === 0 && this.bads === 0 && this.misses === 0;
@@ -543,7 +547,7 @@ class NeonBounceSekaiApp {
     this.lastFrameMs = nowMs;
 
     if (this.fsm.isPlaying() && this.activeStage) {
-      this.updateGameplay(dtSec, this.activeStage);
+      this.updateGameplay(dtSec, nowMs, this.activeStage);
     } else {
       this.renderer.renderFrame(dtSec, {
         songTimeSec: 0,
@@ -565,9 +569,9 @@ class NeonBounceSekaiApp {
     requestAnimationFrame((t) => this.loop(t));
   }
 
-  private updateGameplay(dtSec: number, stage: ActiveSekaiStage): void {
+  private updateGameplay(dtSec: number, nowMs: number, stage: ActiveSekaiStage): void {
     this.fever.update(dtSec);
-    const songTime = this.clock.getSongTimeSec();
+    const songTime = this.clock.tickFrame(nowMs);
     const duration = Math.max(1, stage.track.durationSec);
 
     if (songTime >= duration - 0.15) {

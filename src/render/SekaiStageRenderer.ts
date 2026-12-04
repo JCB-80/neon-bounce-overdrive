@@ -404,9 +404,12 @@ export class SekaiStageRenderer {
       }
     }
 
-    // 4. Big Crisp SEKAI-Style Center COMBO Counter + Live AP / FC Status Indicator!
+    // 4. Big Crisp SEKAI-Style Center COMBO Counter (fixed font size + transform scale -> zero Skia glyph re-raster!)
     if (!st.isLobby && st.combo >= 2) {
       ctx.save();
+      ctx.translate(cx, h * 0.30);
+      const pulseScale = 1 + this.beatPulse * 0.1;
+      ctx.scale(pulseScale, pulseScale);
       ctx.textAlign = 'center';
       ctx.fillStyle = st.isAP
         ? '#fde047'
@@ -415,11 +418,11 @@ export class SekaiStageRenderer {
           : st.feverActive
             ? 'rgba(250, 204, 21, 0.92)'
             : 'rgba(224, 242, 254, 0.88)';
-      ctx.font = `900 ${Math.round(44 + this.beatPulse * 6)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-      ctx.fillText(String(st.combo), cx, h * 0.30);
+      ctx.font = '900 46px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillText(String(st.combo), 0, 0);
       ctx.fillStyle = st.isAP ? '#fde047' : st.isFC ? '#f472b6' : 'rgba(148, 163, 184, 0.85)';
       ctx.font = '800 11px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.fillText(st.isAP ? '★ AP COMBO' : st.isFC ? '✦ FC COMBO' : 'COMBO', cx, h * 0.30 + 16);
+      ctx.fillText(st.isAP ? '★ AP COMBO' : st.isFC ? '✦ FC COMBO' : 'COMBO', 0, 16);
       ctx.restore();
     }
 
@@ -558,17 +561,14 @@ export class SekaiStageRenderer {
     const nx = x0 + pad;
     const nw = Math.max(10, x1 - x0 - pad * 2);
     const nh = Math.max(6, 16 * scale);
-    const r = Math.min(6, nh * 0.45);
+    const ny = y - nh * 0.5;
 
-    ctx.save();
-    // Crisp beveled note body
-    ctx.beginPath();
-    ctx.roundRect(nx, y - nh * 0.5, nw, nh, r);
+    // Fast GPU-friendly rect rendering (avoids expensive per-note roundRect path tessellation!)
     ctx.fillStyle = mainColor;
-    ctx.fill();
+    ctx.fillRect(nx, ny, nw, nh);
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(1, 1.8 * scale);
-    ctx.stroke();
+    ctx.lineWidth = Math.max(1, 1.6 * scale);
+    ctx.strokeRect(nx, ny, nw, nh);
 
     // Inner bright core stripe
     ctx.fillStyle = coreColor;
@@ -579,7 +579,7 @@ export class SekaiStageRenderer {
       const cx = (x0 + x1) * 0.5;
       const aw = Math.max(8, 16 * scale);
       const ah = Math.max(7, 13 * scale);
-      const ay = y - nh * 0.5 - 5 * scale;
+      const ay = ny - 5 * scale;
       ctx.beginPath();
       ctx.moveTo(cx - aw, ay);
       ctx.lineTo(cx, ay - ah);
@@ -592,6 +592,5 @@ export class SekaiStageRenderer {
       ctx.lineWidth = 1.6;
       ctx.stroke();
     }
-    ctx.restore();
   }
 }

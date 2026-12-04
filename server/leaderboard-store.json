@@ -1,0 +1,92 @@
+[
+  {
+    "userId": "SEED_01",
+    "nickname": "SEKAI_GOD_KR",
+    "trackScores": {
+      "st01_funky_overdrive": 168000,
+      "st11_lyria_throttle": 315000,
+      "st20_vivaldi_storm": 745000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_02",
+    "nickname": "NEO_PHANTOM",
+    "trackScores": {
+      "st01_funky_overdrive": 145000,
+      "st11_lyria_throttle": 282000,
+      "st20_vivaldi_storm": 660000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_03",
+    "nickname": "SEOUL_ACE",
+    "trackScores": {
+      "st01_funky_overdrive": 122000,
+      "st11_lyria_throttle": 245000,
+      "st20_vivaldi_storm": 540000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_04",
+    "nickname": "PULSE_MASTER",
+    "trackScores": {
+      "st01_funky_overdrive": 98000,
+      "st11_lyria_throttle": 198000,
+      "st20_vivaldi_storm": 430000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_05",
+    "nickname": "CYBER_VALKYRIE",
+    "trackScores": {
+      "st01_funky_overdrive": 78000,
+      "st11_lyria_throttle": 162000,
+      "st20_vivaldi_storm": 335000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_06",
+    "nickname": "DRIFT_K9",
+    "trackScores": {
+      "st01_funky_overdrive": 59000,
+      "st11_lyria_throttle": 128000,
+      "st20_vivaldi_storm": 240000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_07",
+    "nickname": "STARLIGHT_07",
+    "trackScores": {
+      "st01_funky_overdrive": 42000,
+      "st11_lyria_throttle": 92000,
+      "st20_vivaldi_storm": 165000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_08",
+    "nickname": "BEAT_RUNNER",
+    "trackScores": {
+      "st01_funky_overdrive": 28000,
+      "st11_lyria_throttle": 58000,
+      "st20_vivaldi_storm": 95000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  },
+  {
+    "userId": "SEED_09",
+    "nickname": "ROOKIE_X",
+    "trackScores": {
+      "st01_funky_overdrive": 14000,
+      "st11_lyria_throttle": 26000,
+      "st20_vivaldi_storm": 42000
+    },
+    "updatedAt": "2026-12-01T00:00:00Z"
+  }
+]
