@@ -1,4 +1,4 @@
-import type { StageDecorId } from '../config/gameConfig';
+import type { NoteSkinId, StageDecorId } from '../config/gameConfig';
 import type { SekaiJudgeGrade, SekaiNote } from '../gameplay/SekaiChart';
 
 interface HitBurst {
@@ -31,6 +31,7 @@ export interface SekaiRenderState {
   isAP: boolean;
   isFC: boolean;
   themeColorHex: number;
+  noteSkin: NoteSkinId;
   accentHex: number;
   secondaryHex: number;
   equippedDecors: readonly StageDecorId[];
@@ -303,6 +304,72 @@ export class SekaiStageRenderer {
       this.sparks.length = 0;
     }
 
+    // [Decor 6] ✨ Hyperspace Warp Starfield
+    if (hasDecor('star_warp')) {
+      ctx.save();
+      const ox = w * 0.5;
+      const oy = h * 0.14;
+      ctx.strokeStyle = st.feverActive ? '#fde047' : '#bae6fd';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2 + 0.13;
+        const prog = (nowSec * (0.9 + (i % 4) * 0.25) + i * 0.37) % 1;
+        const r0 = 18 + prog * prog * w * 0.85;
+        const r1 = r0 + 12 + prog * 28 + this.beatPulse * 14;
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.55;
+        ctx.beginPath();
+        ctx.moveTo(ox + Math.cos(ang) * r0, oy + Math.sin(ang) * r0);
+        ctx.lineTo(ox + Math.cos(ang) * r1, oy + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // [Decor 7] 🪐 3D Holographic Orbit Rings behind Horizon
+    if (hasDecor('floating_rings')) {
+      ctx.save();
+      ctx.translate(w * 0.5, h * 0.15);
+      for (let rIdx = 0; rIdx < 2; rIdx++) {
+        ctx.save();
+        ctx.rotate(nowSec * (rIdx === 0 ? 0.55 : -0.75));
+        const rad = (rIdx === 0 ? 52 : 76) * (1 + this.beatPulse * 0.1);
+        ctx.strokeStyle = rIdx === 0 ? accentCss : secCss;
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rad, rad * 0.34, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    // [Decor 8] 🎉 Concert Crowd Glowstick Wave (Project SEKAI Live signature!)
+    if (hasDecor('crowd_glowsticks')) {
+      ctx.save();
+      const stickCols = [accentCss, secCss, '#fde047', '#34d399', '#f472b6'];
+      for (let side = 0; side < 2; side++) {
+        for (let k = 0; k < 4; k++) {
+          const bx = side === 0 ? 12 + k * 11 : w - 12 - k * 11;
+          const by = h * 0.94 - (k % 2) * 8;
+          const sway = Math.sin(nowSec * 6.5 + k * 0.9 + side * 1.4) * 0.45;
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(sway);
+          ctx.strokeStyle = stickCols[(k + side * 2) % stickCols.length];
+          ctx.lineWidth = 4;
+          ctx.lineCap = 'round';
+          ctx.globalAlpha = 0.72 + this.beatPulse * 0.25;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(0, -24 - this.beatPulse * 8);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+    }
+
     // 2. 3D Perspective Trapezoid Highway (3 Wide Portrait Lanes)
     const pTop = this.projectDepth(1.0);
     const pJudge = this.projectDepth(0.0);
@@ -461,7 +528,7 @@ export class SekaiStageRenderer {
 
         // Draw Hold end cap
         if (dEnd <= 1.0 && dEnd >= -0.06) {
-          this.drawNoteBar(ctx, sB.x0, sB.x1, sB.y, sB.scale, '#34d399', '#d1fae5', false);
+          this.drawNoteBar(ctx, sB.x0, sB.x1, sB.y, sB.scale, '#34d399', '#d1fae5', false, st.noteSkin, nowSec);
         }
       }
 
@@ -505,13 +572,13 @@ export class SekaiStageRenderer {
         if (d < -0.12 || d > 1.0) continue;
         const sp = this.laneSpanAt(d, n.lane);
         if (n.kind === 'CRITICAL') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#facc15', '#fef9c3', false);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#facc15', '#fef9c3', false, st.noteSkin, nowSec);
         } else if (n.kind === 'FLICK') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#fb7185', '#ffe4e6', true);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#fb7185', '#ffe4e6', true, st.noteSkin, nowSec);
         } else if (n.kind === 'HOLD') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#10b981', '#d1fae5', false);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#10b981', '#d1fae5', false, st.noteSkin, nowSec);
         } else {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#38bdf8', '#e0f2fe', false);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#38bdf8', '#e0f2fe', false, st.noteSkin, nowSec);
         }
       }
     }
@@ -555,7 +622,9 @@ export class SekaiStageRenderer {
     scale: number,
     mainColor: string,
     coreColor: string,
-    isFlick: boolean
+    isFlick: boolean,
+    noteSkin: NoteSkinId,
+    nowSec: number
   ): void {
     const pad = (x1 - x0) * 0.08;
     const nx = x0 + pad;
@@ -563,16 +632,53 @@ export class SekaiStageRenderer {
     const nh = Math.max(6, 16 * scale);
     const ny = y - nh * 0.5;
 
-    // Fast GPU-friendly rect rendering (avoids expensive per-note roundRect path tessellation!)
-    ctx.fillStyle = mainColor;
-    ctx.fillRect(nx, ny, nw, nh);
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(1, 1.6 * scale);
-    ctx.strokeRect(nx, ny, nw, nh);
+    let fillCol = mainColor;
+    if (noteSkin === 'holo_rainbow' && mainColor === '#38bdf8') {
+      const hue = Math.round((nowSec * 140 + y * 0.4) % 360);
+      fillCol = `hsl(${hue}, 92%, 62%)`;
+    }
 
-    // Inner bright core stripe
-    ctx.fillStyle = coreColor;
-    ctx.fillRect(nx + nw * 0.1, y - nh * 0.16, nw * 0.8, nh * 0.32);
+    if (noteSkin === 'cyber_blade') {
+      // Sharp angled hexagonal plasma blade note!
+      const tip = Math.min(10, nw * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(nx + tip, ny);
+      ctx.lineTo(nx + nw - tip, ny);
+      ctx.lineTo(nx + nw, y);
+      ctx.lineTo(nx + nw - tip, ny + nh);
+      ctx.lineTo(nx + tip, ny + nh);
+      ctx.lineTo(nx, y);
+      ctx.closePath();
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, 1.8 * scale);
+      ctx.stroke();
+      ctx.fillStyle = coreColor;
+      ctx.fillRect(nx + nw * 0.18, y - nh * 0.15, nw * 0.64, nh * 0.3);
+    } else if (noteSkin === 'crystal_glass') {
+      // Translucent faceted diamond-glass note with white specular glint!
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = fillCol;
+      ctx.fillRect(nx, ny, nw, nh);
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.2, 2.0 * scale);
+      ctx.strokeRect(nx, ny, nw, nh);
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.fillRect(nx + 2, ny + 1, nw - 4, Math.max(2, nh * 0.28));
+      ctx.restore();
+    } else {
+      // Classic Neon / Holo Rainbow fast GPU rect
+      ctx.fillStyle = fillCol;
+      ctx.fillRect(nx, ny, nw, nh);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1, 1.6 * scale);
+      ctx.strokeRect(nx, ny, nw, nh);
+      ctx.fillStyle = coreColor;
+      ctx.fillRect(nx + nw * 0.1, y - nh * 0.16, nw * 0.8, nh * 0.32);
+    }
 
     // Floating crisp upward Flick Chevron Arrow (Project SEKAI signature!)
     if (isFlick) {

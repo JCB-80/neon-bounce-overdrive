@@ -41,7 +41,13 @@ export type StageDecorId =
   | 'club_spotlights'
   | 'side_equalizer'
   | 'laser_grid'
-  | 'spark_fountains';
+  | 'spark_fountains'
+  | 'crowd_glowsticks'
+  | 'floating_rings'
+  | 'star_warp';
+
+export type NoteSkinId = 'classic_neon' | 'crystal_glass' | 'holo_rainbow' | 'cyber_blade';
+export type HitSoundPackId = 'piano_soft' | 'mech_blue' | 'arcade_tamb' | 'taiko_drum';
 
 export interface StageDecorSpec {
   readonly id: StageDecorId;
@@ -51,12 +57,38 @@ export interface StageDecorSpec {
   readonly priceGems: number;
 }
 
+export interface NoteSkinSpec {
+  readonly id: NoteSkinId;
+  readonly name: string;
+  readonly icon: string;
+  readonly desc: string;
+  readonly priceGems: number;
+}
+
+export interface HitSoundPackSpec {
+  readonly id: HitSoundPackId;
+  readonly name: string;
+  readonly icon: string;
+  readonly desc: string;
+  readonly priceGems: number;
+}
+
+export interface SeasonPassTier {
+  readonly level: number;
+  readonly xpRequired: number;
+  readonly freeLabel: string;
+  readonly freeGems: number;
+  readonly premLabel: string;
+  readonly premGems: number;
+  readonly premUnlock?: { kind: 'decor' | 'noteSkin' | 'sound'; id: string };
+}
+
 export interface IapProductSpec {
   readonly sku: string;
   readonly title: string;
   readonly desc: string;
   readonly priceLabel: string;
-  readonly kind: 'REMOVE_ADS' | 'VIP_PASS' | 'CONCERT_PACK' | 'GEM_PACK';
+  readonly kind: 'REMOVE_ADS' | 'VIP_PASS' | 'CONCERT_PACK' | 'SEASON_PASS' | 'EMERGENCY_PACK' | 'GEM_PACK';
   readonly gems: number;
   readonly bonusShields?: number;
   readonly badge?: string;
@@ -475,7 +507,52 @@ export const STAGE_DECORS: readonly StageDecorSpec[] = [
     desc: '판정선 양옆에서 타격마다 황금 불꽃 분수 분출',
     priceGems: 450,
   },
+  {
+    id: 'crowd_glowsticks',
+    name: '관객 응원봉 웨이브',
+    icon: '🎉',
+    desc: '하단 양옆 콘서트 관객 응원봉이 박자에 맞춰 흔들림',
+    priceGems: 280,
+  },
+  {
+    id: 'floating_rings',
+    name: '3D 네온 오빗 링',
+    icon: '🪐',
+    desc: '수평선 뒤에서 회전하는 홀로그램 네온 링 배치',
+    priceGems: 360,
+  },
+  {
+    id: 'star_warp',
+    name: '하이퍼스페이스 워프',
+    icon: '✨',
+    desc: '비트 속도에 맞춰 별빛이 사방으로 질주하는 워프 연출',
+    priceGems: 300,
+  },
 ];
+
+export const NOTE_SKINS: readonly NoteSkinSpec[] = [
+  { id: 'classic_neon', name: '클래식 네온', icon: '🟦', desc: '선명한 표준 3D 베벨 노트', priceGems: 0 },
+  { id: 'crystal_glass', name: '크리스탈 글래스', icon: '💎', desc: '투명 다이아몬드 광택 유리 노트', priceGems: 300 },
+  { id: 'holo_rainbow', name: '홀로그램 프리즘', icon: '🌈', desc: '무지개빛으로 실시간 변화하는 프리즘 노트', priceGems: 450 },
+  { id: 'cyber_blade', name: '사이버 블레이드', icon: '⚔️', desc: '날카로운 육각 플라즈마 블레이드 노트', priceGems: 600 },
+];
+
+export const HIT_SOUND_PACKS: readonly HitSoundPackSpec[] = [
+  { id: 'piano_soft', name: '일렉트릭 피아노', icon: '🎹', desc: '부드러운 펜타토닉 일렉 피아노 키음', priceGems: 0 },
+  { id: 'mech_blue', name: '기계식 청축 키보드', icon: '⌨️', desc: '경쾌한 클릭감의 기계식 스위치 타격음', priceGems: 200 },
+  { id: 'arcade_tamb', name: '아케이드 탬버린', icon: '🥁', desc: '밝고 시원한 아케이드 탬버린·하이햇 스냅', priceGems: 250 },
+  { id: 'taiko_drum', name: '타이코 리듬 북', icon: '🪘', desc: '묵직하고 타격감 넘치는 리듬 북 사운드', priceGems: 300 },
+];
+
+export const SEASON_PASS_TIERS: readonly SeasonPassTier[] = [
+  { level: 1, xpRequired: 100, freeLabel: '+30💎', freeGems: 30, premLabel: '+100💎', premGems: 100 },
+  { level: 2, xpRequired: 250, freeLabel: '+40💎', freeGems: 40, premLabel: '🎉 응원봉', premGems: 0, premUnlock: { kind: 'decor', id: 'crowd_glowsticks' } },
+  { level: 3, xpRequired: 450, freeLabel: '+50💎', freeGems: 50, premLabel: '+150💎', premGems: 150 },
+  { level: 4, xpRequired: 700, freeLabel: '+60💎', freeGems: 60, premLabel: '🪘 타이코 북', premGems: 0, premUnlock: { kind: 'sound', id: 'taiko_drum' } },
+  { level: 5, xpRequired: 1000, freeLabel: '+80💎', freeGems: 80, premLabel: '🌈 홀로 노트', premGems: 250, premUnlock: { kind: 'noteSkin', id: 'holo_rainbow' } },
+];
+
+export const WEEKLY_TOURNAMENT_TRACK_ID = 'st11_lyria_throttle';
 
 export const BALL_SKINS: readonly SkinSpec[] = [
   { id: 'cyber_core', name: '사이버 제트 X-1', color: 0x38bdf8, emissive: 0x0284c7, priceGems: 0, style: 'jet' },
@@ -505,6 +582,15 @@ export const IAP_PRODUCTS: readonly IapProductSpec[] = [
     kind: 'CONCERT_PACK',
     gems: 200,
     badge: '꾸미기 인기',
+  },
+  {
+    sku: 'nb_season_pass_s1',
+    title: '🎟️ 시즌 1 리듬 패스 프리미엄',
+    desc: '전 구간 프리미엄 보상(응원봉·타이코북·홀로그램 노트·+500💎) 해금',
+    priceLabel: '₩5,900',
+    kind: 'SEASON_PASS',
+    gems: 100,
+    badge: '시즌 한정',
   },
   {
     sku: 'nb_vip_pass_forever',

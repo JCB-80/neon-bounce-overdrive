@@ -1,10 +1,14 @@
 import {
   BALL_SKINS,
   GAME_CONFIG,
+  HIT_SOUND_PACKS,
   IAP_PRODUCTS,
+  NOTE_SKINS,
   SHOP_ITEMS,
   STAGE_DECORS,
   type GameModeId,
+  type HitSoundPackId,
+  type NoteSkinId,
   type StageDecorId,
   type TrackSpec,
 } from './config/gameConfig';
@@ -85,6 +89,7 @@ class NeonBounceSekaiApp {
     const save = this.storage.getSave();
     this.clock = new AudioMasterClock(save.syncOffsetSec);
     this.sfx = new SfxSynthesizer(this.clock);
+    this.sfx.setSoundPack(save.equippedHitSound);
 
     const canvas = document.getElementById('gl-canvas') as HTMLCanvasElement;
     const hudRoot = document.getElementById('hud-root') as HTMLElement;
@@ -115,6 +120,10 @@ class NeonBounceSekaiApp {
       onBuyIapProduct: (sku) => this.handleBuyIap(sku),
       onBuyShopItem: (itemId) => this.handleBuyShopItem(itemId),
       onBuyOrToggleDecor: (decorId) => this.handleBuyOrToggleDecor(decorId),
+      onBuyOrEquipNoteSkin: (skinId) => this.handleBuyOrEquipNoteSkin(skinId),
+      onBuyOrEquipHitSound: (soundId) => this.handleBuyOrEquipHitSound(soundId),
+      onClaimSeasonTier: (level, isPrem) => this.handleClaimSeasonTier(level, isPrem),
+      onBuyEmergencyOffer: () => this.handleBuyEmergencyOffer(),
       onReviveFree: () => this.resumeFromCheckpoint('FREE'),
       onReviveTicket: () => this.resumeFromCheckpoint('TICKET'),
       onReviveGems: () => this.resumeFromCheckpoint('GEMS'),
@@ -212,13 +221,21 @@ class NeonBounceSekaiApp {
     if (!res.ok) return res.message;
     if (prod.kind === 'VIP_PASS') {
       this.storage.activateVipPass(prod.gems);
+    } else if (prod.kind === 'SEASON_PASS') {
+      this.storage.activateSeasonPass(prod.gems);
     } else if (prod.kind === 'CONCERT_PACK') {
       this.storage.activateConcertPack(prod.gems);
     } else if (prod.kind === 'REMOVE_ADS') {
       this.storage.activateRemoveAds(prod.gems);
     } else {
-      this.storage.addGems(prod.gems);
+      const isFirst = this.storage.markFirstGemPurchase();
+      const awarded = isFirst ? prod.gems * 2 : prod.gems;
+      this.storage.addGems(awarded);
       if (prod.bonusShields) this.storage.addShields(prod.bonusShields);
+      this.sfx.playFeverStart();
+      return isFirst
+        ? `🔥 첫 결제 2배 보너스 적용! 💎 +${awarded.toLocaleString()} 지급 완료!`
+        : res.message;
     }
     this.sfx.playFeverStart();
     return res.message;
@@ -230,6 +247,50 @@ class NeonBounceSekaiApp {
     const res = this.storage.buyOrToggleDecor(decorId, spec.priceGems);
     if (res.ok) this.sfx.playFeverStart();
     return `${spec.icon} ${spec.name}: ${res.msg}`;
+  }
+
+  private handleBuyOrEquipNoteSkin(skinId: NoteSkinId): string {
+    const spec = NOTE_SKINS.find((s) => s.id === skinId);
+    if (!spec) return '노트 스킨을 찾을 수 없습니다.';
+    const res = this.storage.buyOrEquipNoteSkin(skinId, spec.priceGems);
+    if (res.ok) this.sfx.playFeverStart();
+    return `${spec.icon} ${spec.name}: ${res.msg}`;
+  }
+
+  private handleBuyOrEquipHitSound(soundId: HitSoundPackId): string {
+    const spec = HIT_SOUND_PACKS.find((s) => s.id === soundId);
+    if (!spec) return '타격음 팩을 찾을 수 없습니다.';
+    const res = this.storage.buyOrEquipHitSound(soundId, spec.priceGems);
+    if (res.ok) {
+      this.sfx.setSoundPack(soundId);
+      this.sfx.playLanding('PERFECT', 5, false, 2);
+    }
+    return `${spec.icon} ${spec.name}: ${res.msg}`;
+  }
+
+  private handleClaimSeasonTier(level: number, isPrem: boolean): string {
+    const res = this.storage.claimSeasonTier(level, isPrem);
+    if (res.ok) {
+      this.sfx.setSoundPack(this.storage.getSave().equippedHitSound);
+      this.sfx.playFeverStart();
+    }
+    return res.msg;
+  }
+
+  private async handleBuyEmergencyOffer(): Promise<void> {
+    if (this.storage.getSave().emergencyOfferUsed) return;
+    const res = await this.billing.purchaseProduct({
+      sku: 'nb_emergency_pack',
+      title: '🔥 80% 긴급 탈출 팩 (실드 5 + 부활권 3)',
+      desc: '1회 한정 초특가 · 즉시 라이프 100% 부활 포함',
+      priceLabel: '₩1,200',
+      kind: 'EMERGENCY_PACK',
+      gems: 0,
+    });
+    if (res.ok) {
+      this.storage.activateEmergencyPack();
+      this.resumeFromCheckpoint('AD');
+    }
   }
 
   private handleBuyShopItem(itemId: 'shield' | 'revive'): string {
@@ -292,6 +353,7 @@ class NeonBounceSekaiApp {
     const baseGems = (cleared ? 15 + diffBonus : 5) + scoreGems;
     const gemsEarned = this.storage.getSave().adFreePass ? baseGems * 2 : baseGems;
     this.storage.addGems(gemsEarned);
+    this.storage.addSeasonXp(cleared ? 180 + diffBonus * 3 : 60);
 
     const trackId = this.activeStage?.track.id ?? 'st01_funky_overdrive';
     if (this.activeStage) {
@@ -447,10 +509,13 @@ class NeonBounceSekaiApp {
         this.clock.pause();
         this.input.setEnabled(false);
         this.fsm.transition('REVIVE_PROMPT');
+        const dur = Math.max(1, this.activeStage?.track.durationSec || 60);
+        const nowSec = this.clock.getSongTimeSec();
         this.bus.emit('run:miss', {
           canFreeRevive: !this.freeReviveUsed,
           canReviveMore: this.revivesUsed < GAME_CONFIG.MAX_REVIVES_PER_RUN,
-          songTimeSec: this.clock.getSongTimeSec(),
+          progressRatio: Math.min(1, nowSec / dur),
+          songTimeSec: nowSec,
         });
       }
       return;
@@ -559,6 +624,7 @@ class NeonBounceSekaiApp {
         isAP: false,
         isFC: false,
         themeColorHex: this.getThemeColorHex(),
+        noteSkin: this.storage.getSave().equippedNoteSkin,
         accentHex: 0x38bdf8,
         secondaryHex: 0xa855f7,
         equippedDecors: this.storage.getSave().equippedDecors,
@@ -671,6 +737,7 @@ class NeonBounceSekaiApp {
       isAP,
       isFC,
       themeColorHex: this.getThemeColorHex(),
+      noteSkin: this.storage.getSave().equippedNoteSkin,
       accentHex: stage.track.accentHex,
       secondaryHex: stage.track.secondaryHex,
       equippedDecors: this.storage.getSave().equippedDecors,

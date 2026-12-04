@@ -31,7 +31,7 @@ export interface GameEventMap {
     audioSuspended: boolean;
     ghostDelta: number | null;
   };
-  'run:miss': { canFreeRevive: boolean; canReviveMore: boolean; songTimeSec: number };
+  'run:miss': { canFreeRevive: boolean; canReviveMore: boolean; progressRatio: number; songTimeSec: number };
   'run:complete': {
     trackId: string;
     cleared: boolean;

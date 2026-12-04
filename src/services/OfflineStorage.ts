@@ -1,9 +1,21 @@
-import { GAME_CONFIG, type StageDecorId } from '../config/gameConfig';
+import {
+  GAME_CONFIG,
+  SEASON_PASS_TIERS,
+  type HitSoundPackId,
+  type NoteSkinId,
+  type StageDecorId,
+} from '../config/gameConfig';
 import type { GhostSample } from '../modes/GhostRaceMode';
 
 export interface PlayerSaveData {
   gems: number;
   adFreePass: boolean;
+  seasonPassPremium: boolean;
+  seasonXp: number;
+  claimedFreeTiers: number[];
+  claimedPremTiers: number[];
+  firstGemPurchaseDone: boolean;
+  emergencyOfferUsed: boolean;
   shields: number;
   reviveTickets: number;
   lastFreeGemMs: number;
@@ -11,6 +23,10 @@ export interface PlayerSaveData {
   freeGemDailyCount: number;
   equippedSkin: string;
   unlockedSkins: string[];
+  equippedNoteSkin: NoteSkinId;
+  unlockedNoteSkins: NoteSkinId[];
+  equippedHitSound: HitSoundPackId;
+  unlockedHitSounds: HitSoundPackId[];
   unlockedDecors: StageDecorId[];
   equippedDecors: StageDecorId[];
   syncOffsetSec: number;
@@ -42,6 +58,12 @@ export class OfflineStorage {
         return {
           gems: typeof parsed.gems === 'number' ? parsed.gems : 120,
           adFreePass: !!parsed.adFreePass,
+          seasonPassPremium: !!parsed.seasonPassPremium,
+          seasonXp: typeof parsed.seasonXp === 'number' ? parsed.seasonXp : 0,
+          claimedFreeTiers: Array.isArray(parsed.claimedFreeTiers) ? parsed.claimedFreeTiers : [],
+          claimedPremTiers: Array.isArray(parsed.claimedPremTiers) ? parsed.claimedPremTiers : [],
+          firstGemPurchaseDone: !!parsed.firstGemPurchaseDone,
+          emergencyOfferUsed: !!parsed.emergencyOfferUsed,
           shields: typeof parsed.shields === 'number' ? parsed.shields : 1,
           reviveTickets: typeof parsed.reviveTickets === 'number' ? parsed.reviveTickets : 1,
           lastFreeGemMs: typeof parsed.lastFreeGemMs === 'number' ? parsed.lastFreeGemMs : 0,
@@ -49,6 +71,10 @@ export class OfflineStorage {
           freeGemDailyCount: typeof parsed.freeGemDailyCount === 'number' ? parsed.freeGemDailyCount : 0,
           equippedSkin: parsed.equippedSkin || 'cyber_core',
           unlockedSkins: Array.isArray(parsed.unlockedSkins) ? parsed.unlockedSkins : ['cyber_core'],
+          equippedNoteSkin: (parsed.equippedNoteSkin as NoteSkinId) || 'classic_neon',
+          unlockedNoteSkins: Array.isArray(parsed.unlockedNoteSkins) ? parsed.unlockedNoteSkins : ['classic_neon'],
+          equippedHitSound: (parsed.equippedHitSound as HitSoundPackId) || 'piano_soft',
+          unlockedHitSounds: Array.isArray(parsed.unlockedHitSounds) ? parsed.unlockedHitSounds : ['piano_soft'],
           unlockedDecors: Array.isArray(parsed.unlockedDecors) ? parsed.unlockedDecors : [],
           equippedDecors: Array.isArray(parsed.equippedDecors) ? parsed.equippedDecors : [],
           syncOffsetSec: typeof parsed.syncOffsetSec === 'number' ? parsed.syncOffsetSec : 0,
@@ -67,6 +93,12 @@ export class OfflineStorage {
     return {
       gems: 120,
       adFreePass: false,
+      seasonPassPremium: false,
+      seasonXp: 0,
+      claimedFreeTiers: [],
+      claimedPremTiers: [],
+      firstGemPurchaseDone: false,
+      emergencyOfferUsed: false,
       shields: 1,
       reviveTickets: 1,
       lastFreeGemMs: 0,
@@ -74,6 +106,10 @@ export class OfflineStorage {
       freeGemDailyCount: 0,
       equippedSkin: 'cyber_core',
       unlockedSkins: ['cyber_core'],
+      equippedNoteSkin: 'classic_neon',
+      unlockedNoteSkins: ['classic_neon'],
+      equippedHitSound: 'piano_soft',
+      unlockedHitSounds: ['piano_soft'],
       unlockedDecors: [],
       equippedDecors: [],
       syncOffsetSec: 0,
@@ -132,6 +168,92 @@ export class OfflineStorage {
     this.data.gems += bonusGems;
     this.unlockAndEquipDecors(['woofer_speaker', 'club_spotlights', 'side_equalizer']);
     this.persist();
+  }
+
+  activateSeasonPass(bonusGems = 100): void {
+    this.data.seasonPassPremium = true;
+    this.data.gems += bonusGems;
+    this.persist();
+  }
+
+  activateEmergencyPack(): void {
+    this.data.emergencyOfferUsed = true;
+    this.data.shields += 5;
+    this.data.reviveTickets += 3;
+    this.persist();
+  }
+
+  markFirstGemPurchase(): boolean {
+    if (this.data.firstGemPurchaseDone) return false;
+    this.data.firstGemPurchaseDone = true;
+    this.persist();
+    return true;
+  }
+
+  addSeasonXp(xp: number): number {
+    this.data.seasonXp = Math.max(0, this.data.seasonXp + xp);
+    this.persist();
+    return this.data.seasonXp;
+  }
+
+  claimSeasonTier(level: number, isPrem: boolean): { ok: boolean; msg: string } {
+    const tier = SEASON_PASS_TIERS.find((t) => t.level === level);
+    if (!tier) return { ok: false, msg: '단계를 찾을 수 없습니다.' };
+    if (this.data.seasonXp < tier.xpRequired) return { ok: false, msg: `XP 부족 (${this.data.seasonXp}/${tier.xpRequired})` };
+    if (isPrem) {
+      if (!this.data.seasonPassPremium) return { ok: false, msg: '프리미엄 시즌 패스 구매 후 수령 가능합니다.' };
+      if (this.data.claimedPremTiers.includes(level)) return { ok: false, msg: '이미 수령했습니다.' };
+      this.data.claimedPremTiers.push(level);
+      if (tier.premGems > 0) this.data.gems += tier.premGems;
+      if (tier.premUnlock) {
+        if (tier.premUnlock.kind === 'decor') {
+          this.unlockAndEquipDecors([tier.premUnlock.id as StageDecorId]);
+        } else if (tier.premUnlock.kind === 'noteSkin') {
+          const id = tier.premUnlock.id as NoteSkinId;
+          if (!this.data.unlockedNoteSkins.includes(id)) this.data.unlockedNoteSkins.push(id);
+          this.data.equippedNoteSkin = id;
+        } else if (tier.premUnlock.kind === 'sound') {
+          const id = tier.premUnlock.id as HitSoundPackId;
+          if (!this.data.unlockedHitSounds.includes(id)) this.data.unlockedHitSounds.push(id);
+          this.data.equippedHitSound = id;
+        }
+      }
+      this.persist();
+      return { ok: true, msg: `프리미엄 Lv.${level} 보상(${tier.premLabel}) 수령 완료!` };
+    }
+    if (this.data.claimedFreeTiers.includes(level)) return { ok: false, msg: '이미 수령했습니다.' };
+    this.data.claimedFreeTiers.push(level);
+    this.data.gems += tier.freeGems;
+    this.persist();
+    return { ok: true, msg: `무료 Lv.${level} 보상(${tier.freeLabel}) 수령 완료!` };
+  }
+
+  buyOrEquipNoteSkin(id: NoteSkinId, priceGems: number): { ok: boolean; msg: string } {
+    if (this.data.unlockedNoteSkins.includes(id)) {
+      this.data.equippedNoteSkin = id;
+      this.persist();
+      return { ok: true, msg: '노트 스킨을 장착했습니다!' };
+    }
+    if (this.data.gems < priceGems) return { ok: false, msg: `젬이 부족합니다! (필요: 💎 ${priceGems})` };
+    this.data.gems -= priceGems;
+    this.data.unlockedNoteSkins.push(id);
+    this.data.equippedNoteSkin = id;
+    this.persist();
+    return { ok: true, msg: '노트 스킨 구매 & 장착 완료!' };
+  }
+
+  buyOrEquipHitSound(id: HitSoundPackId, priceGems: number): { ok: boolean; msg: string } {
+    if (this.data.unlockedHitSounds.includes(id)) {
+      this.data.equippedHitSound = id;
+      this.persist();
+      return { ok: true, msg: '타격음 팩을 적용했습니다!' };
+    }
+    if (this.data.gems < priceGems) return { ok: false, msg: `젬이 부족합니다! (필요: 💎 ${priceGems})` };
+    this.data.gems -= priceGems;
+    this.data.unlockedHitSounds.push(id);
+    this.data.equippedHitSound = id;
+    this.persist();
+    return { ok: true, msg: '타격음 팩 구매 & 적용 완료!' };
   }
 
   private unlockAndEquipDecors(ids: StageDecorId[]): void {

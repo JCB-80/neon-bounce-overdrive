@@ -1,8 +1,15 @@
+import type { HitSoundPackId } from '../config/gameConfig';
 import type { AudioMasterClock } from '../core/AudioMasterClock';
 import type { JudgeGrade } from '../gameplay/LandingJudge';
 
 export class SfxSynthesizer {
+  private soundPack: HitSoundPackId = 'piano_soft';
+
   constructor(private readonly clock: AudioMasterClock) {}
+
+  setSoundPack(pack: HitSoundPackId): void {
+    this.soundPack = pack;
+  }
 
   private readonly pentatonicHz = [261.63, 293.66, 329.63, 392.0, 440.0];
 
@@ -19,13 +26,37 @@ export class SfxSynthesizer {
     }
 
     if (isSpring) {
-      // Rising octave chord chime on 3D jump ramp launch
-      this.tone(ctx, dest, noteHz, noteHz * 2, 0.14, 'sine', 0.055, t);
+      this.tone(ctx, dest, noteHz, noteHz * 2, 0.14, 'sine', 0.06, t);
       return;
     }
 
+    const vol = grade === 'PERFECT' ? 1.0 : 0.65;
+    if (this.soundPack === 'mech_blue') {
+      // Crisp mechanical blue-switch click + thock!
+      this.tone(ctx, dest, 2600, 1100, 0.018, 'square', 0.045 * vol, t);
+      this.tone(ctx, dest, 240, 120, 0.032, 'triangle', 0.055 * vol, t + 0.005);
+      return;
+    }
+    if (this.soundPack === 'arcade_tamb') {
+      // Bright arcade tambourine shimmer snap!
+      this.tone(ctx, dest, 3400, 5200, 0.038, 'triangle', 0.042 * vol, t);
+      this.tone(ctx, dest, 1600, 2400, 0.025, 'sine', 0.048 * vol, t);
+      return;
+    }
+    if (this.soundPack === 'taiko_drum') {
+      // Punchy resonant Japanese Taiko drum thump (Don / Ka)!
+      const isOuter = laneIdx !== 2;
+      if (isOuter) {
+        this.tone(ctx, dest, 195, 72, 0.085, 'sine', 0.095 * vol, t);
+        this.tone(ctx, dest, 420, 180, 0.035, 'triangle', 0.045 * vol, t);
+      } else {
+        this.tone(ctx, dest, 920, 480, 0.032, 'triangle', 0.065 * vol, t);
+      }
+      return;
+    }
+
+    // Default: Soft musical electric-piano harmonic
     if (grade === 'PERFECT') {
-      // Soft musical electric-piano/marimba key harmonic matching left-to-right pitch lane!
       this.tone(ctx, dest, noteHz * 2, noteHz * 2, 0.085, 'sine', 0.052, t);
       this.tone(ctx, dest, noteHz, noteHz * 0.98, 0.05, 'triangle', 0.032, t);
     } else if (grade === 'GREAT') {

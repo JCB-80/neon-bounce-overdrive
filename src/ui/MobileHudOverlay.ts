@@ -2,10 +2,16 @@ import {
   BALL_SKINS,
   BUILTIN_TRACKS,
   GAME_CONFIG,
+  HIT_SOUND_PACKS,
   IAP_PRODUCTS,
+  NOTE_SKINS,
+  SEASON_PASS_TIERS,
   SHOP_ITEMS,
   STAGE_DECORS,
+  WEEKLY_TOURNAMENT_TRACK_ID,
   type GameModeId,
+  type HitSoundPackId,
+  type NoteSkinId,
   type StageDecorId,
   type TrackSpec,
 } from '../config/gameConfig';
@@ -28,6 +34,10 @@ export interface HudCallbacks {
   onBuyIapProduct: (sku: string) => Promise<string>;
   onBuyShopItem: (itemId: 'shield' | 'revive') => string;
   onBuyOrToggleDecor: (decorId: StageDecorId) => string;
+  onBuyOrEquipNoteSkin: (skinId: NoteSkinId) => string;
+  onBuyOrEquipHitSound: (soundId: HitSoundPackId) => string;
+  onClaimSeasonTier: (level: number, isPrem: boolean) => string;
+  onBuyEmergencyOffer: () => Promise<void>;
   onReviveFree: () => void;
   onReviveTicket: () => void;
   onReviveGems: () => void;
@@ -40,8 +50,9 @@ export interface HudCallbacks {
 export class MobileHudOverlay {
   private selectedMode: GameModeId = 'STAGE_TOUR';
   private selectedTrackId: string = BUILTIN_TRACKS[0].id;
-  private activeModal: 'NONE' | 'SKIN' | 'SHOP' | 'SETTINGS' | 'AUTH' | 'RANK' = 'NONE';
+  private activeModal: 'NONE' | 'SKIN' | 'SHOP' | 'PASS' | 'SETTINGS' | 'AUTH' | 'RANK' = 'NONE';
   private rankTab: 'TRACK' | 'TOTAL' = 'TRACK';
+  private decorTab: 'DECORS' | 'NOTES' | 'SOUNDS' = 'DECORS';
   private shopNotice = '';
   private judgeTimer = 0;
 
@@ -374,8 +385,8 @@ export class MobileHudOverlay {
       this.showJudgePopup(`🛡️ SHIELD BLOCK! (${remainShields} 남음)`, '#38bdf8');
     });
 
-    this.bus.on('run:miss', ({ canFreeRevive, canReviveMore }) => {
-      this.renderRevivePrompt(canFreeRevive, canReviveMore);
+    this.bus.on('run:miss', ({ canFreeRevive, canReviveMore, progressRatio }) => {
+      this.renderRevivePrompt(canFreeRevive, canReviveMore, progressRatio);
     });
 
     this.bus.on('run:complete', (res) => {
@@ -421,10 +432,14 @@ export class MobileHudOverlay {
       const spd = t.speedMult || GAME_CONFIG.DIFFICULTY_SPEED_MULT[t.difficulty];
       const stg = String(t.stageNo).padStart(2, '0');
       const rankTag = best > 0 ? ` · 🏆#${this.buildTrackLeaderboard(t.id).myRank}` : '';
+      const tourneyTag =
+        t.id === WEEKLY_TOURNAMENT_TRACK_ID
+          ? `<span class="nb-stage-tag" style="color:#fde047;background:rgba(250,204,21,0.2);">🏆 주간대회</span>`
+          : '';
       return `
         <button class="nb-btn nb-track ${sel}" data-track="${t.id}">
           <div>
-            <div class="nb-track-title"><span class="nb-stage-tag">ST.${stg}</span>${t.title}</div>
+            <div class="nb-track-title"><span class="nb-stage-tag">ST.${stg}</span>${t.title}${tourneyTag}</div>
             <div class="nb-track-meta">${t.genre} · ${t.bpm} BPM (${spd.toFixed(2)}x) · 최고 ${best.toLocaleString()}${rankTag}</div>
           </div>
           <span class="nb-badge ${t.difficulty}">${t.difficulty}</span>
@@ -475,7 +490,8 @@ export class MobileHudOverlay {
             <div class="nb-sub">3-FINGER PORTRAIT RHYTHM · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
           </div>
           <div class="nb-pills">
-            <button class="nb-btn nb-pill" id="nb-auth-btn">👤 ${profile.nickname.slice(0, 8)}</button>
+            <button class="nb-btn nb-pill" id="nb-pass-btn" style="border-color:rgba(250,204,21,0.55);color:#fde047;">🎟️ 패스</button>
+            <button class="nb-btn nb-pill" id="nb-auth-btn">👤 ${profile.nickname.slice(0, 6)}</button>
             <button class="nb-btn nb-pill" id="nb-gem-pill">💎 ${save.gems}</button>
             <button class="nb-btn nb-pill" id="nb-settings-btn">⚙️</button>
           </div>
@@ -538,7 +554,12 @@ export class MobileHudOverlay {
     this.lobbyEl.querySelector('#nb-play-btn')!.addEventListener('click', () => {
       this.cb.onStartPlay(this.selectedTrackId, this.selectedMode);
     });
+    this.lobbyEl.querySelector('#nb-pass-btn')!.addEventListener('click', () => {
+      this.shopNotice = '';
+      this.openModal('PASS');
+    });
     this.lobbyEl.querySelector('#nb-skin-btn')!.addEventListener('click', () => {
+      this.shopNotice = '';
       this.openModal('SKIN');
     });
     this.lobbyEl.querySelector('#nb-shop-btn')!.addEventListener('click', () => {
@@ -571,14 +592,79 @@ export class MobileHudOverlay {
     });
   }
 
-  private openModal(type: 'SKIN' | 'SHOP' | 'SETTINGS' | 'AUTH' | 'RANK'): void {
+  private openModal(type: 'SKIN' | 'SHOP' | 'PASS' | 'SETTINGS' | 'AUTH' | 'RANK'): void {
     this.activeModal = type;
     this.modalEl.classList.remove('nb-hidden');
     if (type === 'SKIN') this.renderSkinModal();
     else if (type === 'SHOP') this.renderShopModal();
+    else if (type === 'PASS') this.renderSeasonPassModal();
     else if (type === 'SETTINGS') this.renderSettingsModal();
     else if (type === 'RANK') this.renderRankModal();
     else this.renderAuthModal();
+  }
+
+  private renderSeasonPassModal(): void {
+    const save = this.storage.getSave();
+    this.modalEl.innerHTML = `
+      <div class="nb-glass nb-card" style="max-height:84vh;overflow-y:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <h3>🎟️ 시즌 1 리듬 패스</h3>
+          <span class="nb-pill" style="color:#fde047;">XP ${save.seasonXp}</span>
+        </div>
+        ${
+          this.shopNotice
+            ? `<div style="padding:7px 10px;border-radius:10px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.45);font-size:11px;font-weight:800;color:#bae6fd;">${this.shopNotice}</div>`
+            : ''
+        }
+        ${
+          save.seasonPassPremium
+            ? `<div style="padding:7px 10px;border-radius:10px;background:rgba(250,204,21,0.18);border:1px solid rgba(250,204,21,0.55);font-size:11px;font-weight:900;color:#fde047;">👑 프리미엄 시즌 패스 활성화 중!</div>`
+            : `<button class="nb-btn nb-play-btn" id="nb-buy-spass" style="padding:10px;font-size:13px;">👑 프리미엄 패스 해금 (₩5,900 · 응원봉+타이코북+홀로노트)</button>`
+        }
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${SEASON_PASS_TIERS.map((t) => {
+            const unlocked = save.seasonXp >= t.xpRequired;
+            const freeClaimed = save.claimedFreeTiers.includes(t.level);
+            const premClaimed = save.claimedPremTiers.includes(t.level);
+            return `
+              <div class="nb-shop-row" style="padding:8px 10px;">
+                <div style="min-width:58px;">
+                  <div style="font-size:12px;font-weight:900;color:#38bdf8;">Lv.${t.level}</div>
+                  <div style="font-size:9px;color:#94a3b8;">${t.xpRequired} XP</div>
+                </div>
+                <button class="nb-btn nb-buy-pill" data-claim-free="${t.level}" ${!unlocked || freeClaimed ? 'disabled style="opacity:0.45;"' : ''}>
+                  ${freeClaimed ? '✅' : `무료 ${t.freeLabel}`}
+                </button>
+                <button class="nb-btn nb-buy-pill gold" data-claim-prem="${t.level}" ${!unlocked || !save.seasonPassPremium || premClaimed ? 'disabled style="opacity:0.45;"' : ''}>
+                  ${premClaimed ? '✅' : `프리미엄 ${t.premLabel}`}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <button class="nb-btn nb-sec-btn" id="nb-modal-close">닫기</button>
+      </div>
+    `;
+    const buyBtn = this.modalEl.querySelector('#nb-buy-spass');
+    if (buyBtn) {
+      buyBtn.addEventListener('click', async () => {
+        this.shopNotice = await this.cb.onBuyIapProduct('nb_season_pass_s1');
+        this.renderSeasonPassModal();
+      });
+    }
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-claim-free]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onClaimSeasonTier(Number(btn.dataset.claimFree), false);
+        this.renderSeasonPassModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-claim-prem]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onClaimSeasonTier(Number(btn.dataset.claimPrem), true);
+        this.renderSeasonPassModal();
+      });
+    });
+    this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
   private renderShopModal(): void {
@@ -612,15 +698,23 @@ export class MobileHudOverlay {
         <div style="font-size:11px;font-weight:800;color:#facc15;margin-top:4px;">스토어 패키지 (Google Play / 웹 결제)</div>
         <div style="display:flex;flex-direction:column;gap:6px;">
           ${IAP_PRODUCTS.map((p) => {
-            const ownedVip = (p.kind === 'VIP_PASS' || p.kind === 'REMOVE_ADS') && save.adFreePass;
+            const ownedPass =
+              ((p.kind === 'VIP_PASS' || p.kind === 'REMOVE_ADS') && save.adFreePass) ||
+              (p.kind === 'SEASON_PASS' && save.seasonPassPremium);
+            const first2x = p.kind === 'GEM_PACK' && !save.firstGemPurchaseDone;
+            const badgeHtml = first2x
+              ? `<span class="nb-stage-tag" style="color:#fde047;background:rgba(244,63,94,0.35);">🔥 첫결제 2배</span>`
+              : p.badge
+                ? `<span class="nb-stage-tag" style="color:#fde047;background:rgba(250,204,21,0.2);">${p.badge}</span>`
+                : '';
             return `
-              <div class="nb-shop-row ${p.kind === 'VIP_PASS' ? 'vip' : ''}">
+              <div class="nb-shop-row ${p.kind === 'VIP_PASS' || p.kind === 'SEASON_PASS' ? 'vip' : ''}">
                 <div>
-                  <div style="font-size:12px;font-weight:900;">${p.title} ${p.badge ? `<span class="nb-stage-tag" style="color:#fde047;background:rgba(250,204,21,0.2);">${p.badge}</span>` : ''}</div>
+                  <div style="font-size:12px;font-weight:900;">${p.title} ${badgeHtml}</div>
                   <div style="font-size:10px;color:#cbd5e1;margin-top:2px;">${p.desc}</div>
                 </div>
-                <button class="nb-btn nb-buy-pill ${p.kind === 'VIP_PASS' ? 'gold' : ''}" data-buy-iap="${p.sku}" ${ownedVip ? 'disabled style="opacity:0.55;"' : ''}>
-                  ${ownedVip ? '✅ 보유 중' : p.priceLabel}
+                <button class="nb-btn nb-buy-pill ${p.kind === 'VIP_PASS' || p.kind === 'SEASON_PASS' ? 'gold' : ''}" data-buy-iap="${p.sku}" ${ownedPass ? 'disabled style="opacity:0.55;"' : ''}>
+                  ${ownedPass ? '✅ 보유 중' : p.priceLabel}
                 </button>
               </div>
             `;
@@ -780,59 +874,128 @@ export class MobileHudOverlay {
 
   private renderSkinModal(): void {
     const save = this.storage.getSave();
+    const tabBody =
+      this.decorTab === 'DECORS'
+        ? `<div style="font-size:11px;font-weight:800;color:#facc15;">플레이 화면 주변 배치 요소 8종 (초기: 없음 · 원하는 요소 ON/OFF)</div>
+           <div style="display:flex;flex-direction:column;gap:6px;">
+             ${STAGE_DECORS.map((d) => {
+               const owned = save.unlockedDecors.includes(d.id);
+               const on = save.equippedDecors.includes(d.id);
+               return `
+                 <div class="nb-shop-row ${on ? 'vip' : ''}">
+                   <div>
+                     <div style="font-size:12px;font-weight:900;">${d.icon} ${d.name}</div>
+                     <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${d.desc}</div>
+                   </div>
+                   <button class="nb-btn nb-buy-pill ${on ? 'gold' : ''}" data-decor="${d.id}">
+                     ${on ? '✅ 배치 중' : owned ? '배치하기' : `💎 ${d.priceGems}`}
+                   </button>
+                 </div>
+               `;
+             }).join('')}
+           </div>`
+        : this.decorTab === 'NOTES'
+          ? `<div style="font-size:11px;font-weight:800;color:#38bdf8;">프리미엄 노트 스킨 4종 (플레이 화면 노트 디자인 즉시 변경)</div>
+             <div style="display:flex;flex-direction:column;gap:6px;">
+               ${NOTE_SKINS.map((ns) => {
+                 const owned = save.unlockedNoteSkins.includes(ns.id);
+                 const eq = save.equippedNoteSkin === ns.id;
+                 return `
+                   <div class="nb-shop-row ${eq ? 'vip' : ''}">
+                     <div>
+                       <div style="font-size:12px;font-weight:900;">${ns.icon} ${ns.name}</div>
+                       <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${ns.desc}</div>
+                     </div>
+                     <button class="nb-btn nb-buy-pill ${eq ? 'gold' : ''}" data-nskin="${ns.id}">
+                       ${eq ? '✅ 장착 중' : owned ? '장착하기' : `💎 ${ns.priceGems}`}
+                     </button>
+                   </div>
+                 `;
+               }).join('')}
+             </div>`
+          : `<div style="font-size:11px;font-weight:800;color:#f472b6;">커스텀 타격음 팩 4종</div>
+             <div style="display:flex;flex-direction:column;gap:6px;">
+               ${HIT_SOUND_PACKS.map((sp) => {
+                 const owned = save.unlockedHitSounds.includes(sp.id);
+                 const eq = save.equippedHitSound === sp.id;
+                 return `
+                   <div class="nb-shop-row ${eq ? 'vip' : ''}">
+                     <div>
+                       <div style="font-size:12px;font-weight:900;">${sp.icon} ${sp.name}</div>
+                       <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${sp.desc}</div>
+                     </div>
+                     <button class="nb-btn nb-buy-pill ${eq ? 'gold' : ''}" data-hsound="${sp.id}">
+                       ${eq ? '✅ 적용 중' : owned ? '적용하기' : `💎 ${sp.priceGems}`}
+                     </button>
+                   </div>
+                 `;
+               }).join('')}
+             </div>
+             <div style="font-size:11px;font-weight:800;color:#94a3b8;margin-top:6px;">하이웨이 컬러 테마</div>
+             <div class="nb-skin-grid">
+               ${BALL_SKINS.map((sk) => {
+                 const owned = save.unlockedSkins.includes(sk.id);
+                 const eq = save.equippedSkin === sk.id;
+                 const hex = '#' + sk.color.toString(16).padStart(6, '0');
+                 return `
+                   <button class="nb-btn nb-skin-item ${eq ? 'equipped' : ''}" data-skin="${sk.id}" data-price="${sk.priceGems}">
+                     <div class="nb-swatch" style="background:${hex};color:${hex};"></div>
+                     <div style="font-size:12px;font-weight:800;">${sk.name}</div>
+                     <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
+                       ${eq ? '✅ 장착 중' : owned ? '장착하기' : `💎 ${sk.priceGems}`}
+                     </div>
+                   </button>
+                 `;
+               }).join('')}
+             </div>`;
+
     this.modalEl.innerHTML = `
       <div class="nb-glass nb-card" style="max-height:84vh;overflow-y:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3>🎛️ 스테이지 꾸미기 & 테마</h3>
+          <h3>🎛️ 스테이지 & 스킨 꾸미기</h3>
           <span class="nb-pill">💎 ${save.gems}</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
+          <button class="nb-btn nb-tab ${this.decorTab === 'DECORS' ? 'active' : ''}" id="nb-dtab-decors">🔊 주변(8)</button>
+          <button class="nb-btn nb-tab ${this.decorTab === 'NOTES' ? 'active' : ''}" id="nb-dtab-notes">💎 노트(4)</button>
+          <button class="nb-btn nb-tab ${this.decorTab === 'SOUNDS' ? 'active' : ''}" id="nb-dtab-sounds">🎹 키음/테마</button>
         </div>
         ${
           this.shopNotice
             ? `<div style="padding:7px 10px;border-radius:10px;background:rgba(56,189,248,0.18);border:1px solid rgba(56,189,248,0.45);font-size:11px;font-weight:800;color:#bae6fd;">${this.shopNotice}</div>`
             : ''
         }
-        <div style="font-size:11px;font-weight:800;color:#facc15;">플레이 화면 주변 배치 요소 (초기: 없음 · 원하는 요소 ON/OFF)</div>
-        <div style="display:flex;flex-direction:column;gap:6px;">
-          ${STAGE_DECORS.map((d) => {
-            const owned = save.unlockedDecors.includes(d.id);
-            const on = save.equippedDecors.includes(d.id);
-            return `
-              <div class="nb-shop-row ${on ? 'vip' : ''}">
-                <div>
-                  <div style="font-size:12px;font-weight:900;">${d.icon} ${d.name}</div>
-                  <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${d.desc}</div>
-                </div>
-                <button class="nb-btn nb-buy-pill ${on ? 'gold' : ''}" data-decor="${d.id}">
-                  ${on ? '✅ 배치 중' : owned ? '배치하기' : `💎 ${d.priceGems}`}
-                </button>
-              </div>
-            `;
-          }).join('')}
-        </div>
-
-        <div style="font-size:11px;font-weight:800;color:#94a3b8;margin-top:4px;">하이웨이 컬러 테마</div>
-        <div class="nb-skin-grid">
-          ${BALL_SKINS.map((sk) => {
-            const owned = save.unlockedSkins.includes(sk.id);
-            const eq = save.equippedSkin === sk.id;
-            const hex = '#' + sk.color.toString(16).padStart(6, '0');
-            return `
-              <button class="nb-btn nb-skin-item ${eq ? 'equipped' : ''}" data-skin="${sk.id}" data-price="${sk.priceGems}">
-                <div class="nb-swatch" style="background:${hex};color:${hex};"></div>
-                <div style="font-size:12px;font-weight:800;">${sk.name}</div>
-                <div style="font-size:11px;color:#94a3b8;margin-top:3px;">
-                  ${eq ? '✅ 장착 중' : owned ? '장착하기' : `💎 ${sk.priceGems}`}
-                </div>
-              </button>
-            `;
-          }).join('')}
-        </div>
+        ${tabBody}
         <button class="nb-btn nb-sec-btn" id="nb-modal-close">닫기</button>
       </div>
     `;
+    this.modalEl.querySelector('#nb-dtab-decors')!.addEventListener('click', () => {
+      this.decorTab = 'DECORS';
+      this.renderSkinModal();
+    });
+    this.modalEl.querySelector('#nb-dtab-notes')!.addEventListener('click', () => {
+      this.decorTab = 'NOTES';
+      this.renderSkinModal();
+    });
+    this.modalEl.querySelector('#nb-dtab-sounds')!.addEventListener('click', () => {
+      this.decorTab = 'SOUNDS';
+      this.renderSkinModal();
+    });
     this.modalEl.querySelectorAll<HTMLButtonElement>('[data-decor]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.shopNotice = this.cb.onBuyOrToggleDecor(btn.dataset.decor as StageDecorId);
+        this.renderSkinModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-nskin]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyOrEquipNoteSkin(btn.dataset.nskin as NoteSkinId);
+        this.renderSkinModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-hsound]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyOrEquipHitSound(btn.dataset.hsound as HitSoundPackId);
         this.renderSkinModal();
       });
     });
@@ -946,13 +1109,14 @@ export class MobileHudOverlay {
     this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
-  private renderRevivePrompt(canFreeRevive: boolean, canReviveMore: boolean): void {
+  private renderRevivePrompt(canFreeRevive: boolean, canReviveMore: boolean, progressRatio = 0): void {
     const save = this.storage.getSave();
     const canUseTicket = canReviveMore && save.reviveTickets > 0;
     const canUseGems = canReviveMore && save.gems >= GAME_CONFIG.REVIVE_GEM_COST;
+    const showEmergency = canReviveMore && progressRatio >= 0.72 && !save.emergencyOfferUsed;
     this.reviveEl.innerHTML = `
       <div class="nb-glass nb-card" style="text-align:center;">
-        <h3>💔 라이프 소진! 이어서 도전할까요?</h3>
+        <h3>💔 라이프 소진! (${Math.round(progressRatio * 100)}% 진행)</h3>
         <div style="font-size:12px;color:#94a3b8;">
           ${
             canReviveMore
@@ -960,6 +1124,11 @@ export class MobileHudOverlay {
               : '이번 판 최대 부활 횟수(2회)를 모두 사용했습니다.'
           }
         </div>
+        ${
+          showEmergency
+            ? `<button class="nb-btn nb-buy-pill gold" id="nb-revive-emergency" style="padding:12px;font-size:12px;width:100%;">🔥 1회 한정 긴급 탈출 팩 (₩1,200 · 실드5+부활권3+즉시부활)</button>`
+            : ''
+        }
         ${
           canReviveMore && canFreeRevive
             ? `<button class="nb-btn nb-play-btn" id="nb-revive-free">✨ 무료 체크포인트 부활 (1회 무료)</button>`
@@ -983,6 +1152,8 @@ export class MobileHudOverlay {
         <button class="nb-btn nb-sec-btn" id="nb-revive-stop">결과 보기</button>
       </div>
     `;
+    const emergBtn = this.reviveEl.querySelector('#nb-revive-emergency');
+    if (emergBtn) emergBtn.addEventListener('click', () => void this.cb.onBuyEmergencyOffer());
     const freeBtn = this.reviveEl.querySelector('#nb-revive-free');
     if (freeBtn) freeBtn.addEventListener('click', () => this.cb.onReviveFree());
     const ticketBtn = this.reviveEl.querySelector('#nb-revive-ticket');
