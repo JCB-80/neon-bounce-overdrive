@@ -487,6 +487,7 @@ class NeonBounceApp {
     const isHoldingNow = this.autoPlayDemo || this.swipe.isHolding();
     let actionPrompt: 'NONE' | 'HOLD_SLIDE' | 'HOLD_WARNING' | 'BEAT_JUMP' = 'NONE';
     if (ball.isRailGlide) {
+      this.clock.setHoldSustain(isHoldingNow);
       if (isHoldingNow) {
         actionPrompt = 'HOLD_SLIDE';
         this.holdCharge = Math.min(1, this.holdCharge + dtSec * 1.15);
@@ -557,6 +558,7 @@ class NeonBounceApp {
         this.fever.addGauge(-20);
         this.renderer.setLifeRatio(this.life / GAME_CONFIG.MAX_LIFE);
         this.renderer.triggerLifeDamageFlash();
+        this.clock.triggerMissMuffle();
         this.sfx.playGlitch();
         this.renderer.spawnGlitchBurst(node.glitchX, node.zPos);
         this.bus.emit('glitch:hit', { x: node.glitchX, z: node.zPos });
@@ -594,6 +596,7 @@ class NeonBounceApp {
       this.fever.addGauge(res.feverDelta);
       this.renderer.setLifeRatio(this.life / GAME_CONFIG.MAX_LIFE);
       this.renderer.triggerLifeDamageFlash();
+      this.clock.triggerMissMuffle();
       this.sfx.playLanding('MISS', 0, false);
       this.renderer.spawnLandingBurst(rawBallX, node.zPos, 'MISS', false);
       this.renderer.cameraController.triggerShake(this.life <= 0 ? 0.65 : 0.42);
@@ -666,9 +669,11 @@ class NeonBounceApp {
       Math.round((100 + Math.min(150, this.combo * 5)) * res.scoreMultiplier * bonusMult) + dodgeBonus;
     this.score += scoreDelta;
 
+    const laneIdx = Math.max(0, Math.min(4, Math.round(((node.xPos + 2.3) / 4.6) * 4)));
     this.fever.addGauge(res.feverDelta);
     this.spawner.triggerHitAnimation(node.index, finalGrade);
-    this.sfx.playLanding(finalGrade, this.combo, node.isSpring);
+    this.clock.triggerHitPunch(finalGrade === 'PERFECT');
+    this.sfx.playLanding(finalGrade, this.combo, node.isSpring, laneIdx);
     this.renderer.spawnLandingBurst(node.xPos, node.zPos, finalGrade, node.isSpring);
     this.renderer.cameraController.triggerBeatPulse(finalGrade === 'PERFECT' ? 1.1 : 0.65);
 

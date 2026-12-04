@@ -4,29 +4,34 @@ import type { JudgeGrade } from '../gameplay/LandingJudge';
 export class SfxSynthesizer {
   constructor(private readonly clock: AudioMasterClock) {}
 
-  playLanding(grade: JudgeGrade, _combo: number, isSpring: boolean): void {
+  private readonly pentatonicHz = [261.63, 293.66, 329.63, 392.0, 440.0];
+
+  playLanding(grade: JudgeGrade, _combo: number, isSpring: boolean, laneIdx = 2): void {
     const ctx = this.clock.getContext();
     if (ctx.state !== 'running') return;
     const t = ctx.currentTime;
     const dest = this.clock.getMasterGain();
+    const noteHz = this.pentatonicHz[Math.max(0, Math.min(4, laneIdx))] ?? 329.63;
 
-    // Subtle percussive accents only — never drown out the real music with loud electronic beeps!
     if (grade === 'MISS') {
-      this.tone(ctx, dest, 140, 68, 0.14, 'triangle', 0.08, t);
+      this.tone(ctx, dest, 140, 68, 0.14, 'triangle', 0.075, t);
       return;
     }
 
     if (isSpring) {
-      this.tone(ctx, dest, 280, 560, 0.11, 'sine', 0.06, t);
+      // Rising octave chord chime on 3D jump ramp launch
+      this.tone(ctx, dest, noteHz, noteHz * 2, 0.14, 'sine', 0.055, t);
       return;
     }
 
     if (grade === 'PERFECT') {
-      this.tone(ctx, dest, 180, 95, 0.035, 'sine', 0.045, t);
+      // Soft musical electric-piano/marimba key harmonic matching left-to-right pitch lane!
+      this.tone(ctx, dest, noteHz * 2, noteHz * 2, 0.085, 'sine', 0.052, t);
+      this.tone(ctx, dest, noteHz, noteHz * 0.98, 0.05, 'triangle', 0.032, t);
     } else if (grade === 'GREAT') {
-      this.tone(ctx, dest, 150, 85, 0.03, 'sine', 0.032, t);
+      this.tone(ctx, dest, noteHz * 2, noteHz * 2, 0.06, 'sine', 0.032, t);
     } else if (grade === 'SPARK_SAVE') {
-      this.tone(ctx, dest, 220, 140, 0.045, 'triangle', 0.035, t);
+      this.tone(ctx, dest, noteHz * 1.5, noteHz * 1.2, 0.05, 'triangle', 0.03, t);
     }
   }
 

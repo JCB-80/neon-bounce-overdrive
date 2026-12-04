@@ -3,6 +3,9 @@ import { GAME_CONFIG } from '../config/gameConfig';
 export class AudioMasterClock {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private musicFilter: BiquadFilterNode | null = null;
+  private musicPunchEq: BiquadFilterNode | null = null;
   private musicSource: AudioBufferSourceNode | null = null;
   private activeBuffer: AudioBuffer | null = null;
   private startAudioTime = 0;
@@ -22,6 +25,25 @@ export class AudioMasterClock {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 1.0;
       this.masterGain.connect(this.ctx.destination);
+
+      // Interactive stem-emulation chain: Filter (muffle-on-miss) -> Punch EQ (hit accent) -> Music Gain -> Master
+      this.musicFilter = this.ctx.createBiquadFilter();
+      this.musicFilter.type = 'lowpass';
+      this.musicFilter.frequency.value = 20000;
+      this.musicFilter.Q.value = 0.7;
+
+      this.musicPunchEq = this.ctx.createBiquadFilter();
+      this.musicPunchEq.type = 'peaking';
+      this.musicPunchEq.frequency.value = 2200;
+      this.musicPunchEq.Q.value = 0.9;
+      this.musicPunchEq.gain.value = 0;
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = 0.92;
+
+      this.musicFilter.connect(this.musicPunchEq);
+      this.musicPunchEq.connect(this.musicGain);
+      this.musicGain.connect(this.masterGain);
     }
     if (this.ctx.state !== 'running') {
       void this.ctx.resume().catch(() => {});
@@ -61,8 +83,16 @@ export class AudioMasterClock {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.playbackRate.value = rate;
-      src.connect(this.masterGain!);
+      src.connect(this.musicFilter || this.masterGain!);
       const now = ctx.currentTime;
+      if (this.musicFilter && this.musicGain && this.musicPunchEq) {
+        this.musicFilter.frequency.cancelScheduledValues(now);
+        this.musicFilter.frequency.setValueAtTime(20000, now);
+        this.musicGain.gain.cancelScheduledValues(now);
+        this.musicGain.gain.setValueAtTime(0.92, now);
+        this.musicPunchEq.gain.cancelScheduledValues(now);
+        this.musicPunchEq.gain.setValueAtTime(0, now);
+      }
       src.start(now, this.pausedOffsetSec);
       this.musicSource = src;
       this.startAudioTime = now - this.pausedOffsetSec / rate;
@@ -111,6 +141,47 @@ export class AudioMasterClock {
     if (!this.running || !this.ctx) return this.pausedOffsetSec;
     const raw = (this.ctx.currentTime - this.startAudioTime) * this.playbackRate;
     return raw - this.syncOffsetSec;
+  }
+
+  /** Musical "playing the track" feedback: opens filter crystal-clear + transient presence punch on beat hit! */
+  triggerHitPunch(isPerfect: boolean): void {
+    if (!this.ctx || !this.musicFilter || !this.musicGain || !this.musicPunchEq) return;
+    const now = this.ctx.currentTime;
+    this.musicFilter.frequency.cancelScheduledValues(now);
+    this.musicFilter.frequency.setTargetAtTime(20000, now, 0.015);
+
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(isPerfect ? 1.06 : 0.98, now);
+    this.musicGain.gain.setTargetAtTime(0.9, now + 0.04, 0.06);
+
+    this.musicPunchEq.gain.cancelScheduledValues(now);
+    this.musicPunchEq.gain.setValueAtTime(isPerfect ? 4.5 : 2.2, now);
+    this.musicPunchEq.gain.setTargetAtTime(0, now + 0.03, 0.055);
+  }
+
+  /** Beatstar / Magic Tiles "Mute-on-Miss": instantly muffles & ducks the melody on a miss until the next hit! */
+  triggerMissMuffle(): void {
+    if (!this.ctx || !this.musicFilter || !this.musicGain || !this.musicPunchEq) return;
+    const now = this.ctx.currentTime;
+    this.musicFilter.frequency.cancelScheduledValues(now);
+    this.musicFilter.frequency.setValueAtTime(420, now);
+    this.musicFilter.frequency.setTargetAtTime(16000, now + 0.36, 0.14);
+
+    this.musicGain.gain.cancelScheduledValues(now);
+    this.musicGain.gain.setValueAtTime(0.28, now);
+    this.musicGain.gain.setTargetAtTime(0.9, now + 0.36, 0.14);
+
+    this.musicPunchEq.gain.cancelScheduledValues(now);
+    this.musicPunchEq.gain.setValueAtTime(-4, now);
+    this.musicPunchEq.gain.setTargetAtTime(0, now + 0.36, 0.12);
+  }
+
+  /** Long-hold slider response: holding lifts melody shimmer; letting go early muffles the track! */
+  setHoldSustain(holding: boolean): void {
+    if (!this.ctx || !this.musicFilter || !this.musicGain) return;
+    const now = this.ctx.currentTime;
+    this.musicFilter.frequency.setTargetAtTime(holding ? 20000 : 720, now, 0.04);
+    this.musicGain.gain.setTargetAtTime(holding ? 1.02 : 0.45, now, 0.04);
   }
 
   getDurationSec(): number {

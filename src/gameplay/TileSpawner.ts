@@ -18,6 +18,7 @@ export interface PooledTileVisual {
   glitchMesh: THREE.Mesh;
   glitchRing: THREE.Mesh;
   rippleMesh: THREE.Mesh;
+  beamMesh: THREE.Mesh;
   rippleLife: number;
   hitBounce: number;
   inUse: boolean;
@@ -109,6 +110,8 @@ export class TileSpawner {
   private readonly glitchGeo = new THREE.OctahedronGeometry(0.46, 0);
   private readonly glitchRingGeo = new THREE.RingGeometry(0.68, 0.92, 24);
   private readonly rippleGeo = new THREE.RingGeometry(0.75, 1.05, 32);
+  private readonly beamGeo = new THREE.CylinderGeometry(0.42, 0.72, 6.5, 10, 1, true);
+  private readonly laneColors = [0x38bdf8, 0x818cf8, 0xc084fc, 0xf472b6, 0xfacc15];
 
   private readonly texPad = createPadTexture('#38bdf8', 'PAD');
   private readonly texSpring = createPadTexture('#facc15', 'SPRING');
@@ -269,6 +272,22 @@ export class TileSpawner {
       rippleMesh.visible = false;
       group.add(rippleMesh);
 
+      // Vertical 3D Piano-Key Light Beam (shoots skyward when the player strikes the note!)
+      const beamMesh = new THREE.Mesh(
+        this.beamGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x38bdf8,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
+      );
+      beamMesh.position.y = 3.25;
+      beamMesh.visible = false;
+      group.add(beamMesh);
+
       group.visible = false;
       this.scene.add(group);
       this.pool.push({
@@ -287,6 +306,7 @@ export class TileSpawner {
         glitchMesh,
         glitchRing,
         rippleMesh,
+        beamMesh,
         rippleLife: 0,
         hitBounce: 0,
         inUse: false,
@@ -302,6 +322,7 @@ export class TileSpawner {
       item.rippleLife = 0;
       item.hitBounce = 0;
       item.rippleMesh.visible = false;
+      item.beamMesh.visible = false;
       item.group.visible = false;
     }
     this.activeMap.clear();
@@ -324,6 +345,7 @@ export class TileSpawner {
         vis.nodeIndex = -1;
         vis.rippleLife = 0;
         vis.rippleMesh.visible = false;
+        vis.beamMesh.visible = false;
         vis.group.visible = false;
         this.activeMap.delete(idx);
       }
@@ -361,7 +383,12 @@ export class TileSpawner {
           const p = 1 - vis.rippleLife;
           vis.rippleMesh.scale.setScalar(1 + p * 2.4);
           (vis.rippleMesh.material as THREE.MeshBasicMaterial).opacity = vis.rippleLife * 0.95;
-          if (vis.rippleLife <= 0) vis.rippleMesh.visible = false;
+          vis.beamMesh.scale.set(1 + p * 0.55, 0.4 + p * 1.1, 1 + p * 0.55);
+          (vis.beamMesh.material as THREE.MeshBasicMaterial).opacity = vis.rippleLife * 0.45;
+          if (vis.rippleLife <= 0) {
+            vis.rippleMesh.visible = false;
+            vis.beamMesh.visible = false;
+          }
         }
       }
     }
@@ -382,6 +409,11 @@ export class TileSpawner {
     (vis.rippleMesh.material as THREE.MeshBasicMaterial).color.setHex(ringColor);
     (vis.rippleMesh.material as THREE.MeshBasicMaterial).opacity = 1;
     vis.rippleMesh.visible = true;
+    vis.beamMesh.position.set(vis.mainMesh.position.x, 3.25, 0);
+    vis.beamMesh.scale.set(1, 0.5, 1);
+    (vis.beamMesh.material as THREE.MeshBasicMaterial).color.setHex(ringColor);
+    (vis.beamMesh.material as THREE.MeshBasicMaterial).opacity = grade === 'MISS' ? 0 : 0.48;
+    vis.beamMesh.visible = grade !== 'MISS';
     vis.rippleLife = 1.0;
   }
 
@@ -406,6 +438,7 @@ export class TileSpawner {
     vis.hitBounce = 0;
     vis.rippleLife = 0;
     vis.rippleMesh.visible = false;
+    vis.beamMesh.visible = false;
 
     let zScale = 1;
     let zOffset = 0;
@@ -435,6 +468,9 @@ export class TileSpawner {
       vis.railGuardR.visible = false;
     }
 
+    // Color-code 5 musical piano lanes from left (low Cyan) to right (high Gold)
+    const laneIdx = Math.max(0, Math.min(4, Math.round(((node.xPos + 2.3) / 4.6) * 4)));
+    const laneColor = this.laneColors[laneIdx] ?? accentHex;
     const baseColor = feverActive
       ? 0xfacc15
       : node.isSpring
@@ -443,7 +479,7 @@ export class TileSpawner {
           ? 0xf472b6
           : node.isRail
             ? secondaryHex
-            : accentHex;
+            : laneColor;
 
     const tex = node.isSpring
       ? this.texSpring
