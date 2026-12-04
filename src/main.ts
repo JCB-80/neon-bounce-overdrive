@@ -25,6 +25,7 @@ import {
   type SekaiNote,
 } from './gameplay/SekaiChart';
 import { MultiTouchLaneInput } from './input/MultiTouchLaneInput';
+import { explainRejectedPress, type MissReason } from './gameplay/InputFeedback';
 import { StageTourMode } from './modes/StageTourMode';
 import { SekaiStageRenderer } from './render/SekaiStageRenderer';
 import { BillingAdapter } from './services/BillingAdapter';
@@ -420,7 +421,11 @@ class NeonBounceSekaiApp {
     if (!this.fsm.isPlaying() || !this.activeStage) return;
     const songTime = this.clock.getSongTimeSec();
     const note = this.findClosestNoteInLane(lane, songTime, 0.155);
-    if (!note) return;
+    if (!note) {
+      const reason = explainRejectedPress(this.activeStage.notes, lane, songTime);
+      if (reason) this.bus.emit('input:feedback', { reason });
+      return;
+    }
 
     const signedMs = (songTime - note.timeSec) * 1000;
     const deltaMs = Math.abs(signedMs);
@@ -449,7 +454,7 @@ class NeonBounceSekaiApp {
         } else {
           n.holding = false;
           n.missed = true;
-          this.applyJudgment(n, 'MISS', 0, false, -60, 'FAST');
+          this.applyJudgment(n, 'MISS', 0, false, -60, 'FAST', 'HOLD_RELEASE');
         }
       }
     }
@@ -476,7 +481,8 @@ class NeonBounceSekaiApp {
     scoreRatio: number,
     keepsCombo: boolean,
     hpDelta: number,
-    timingBias: 'EXACT' | 'FAST' | 'LATE'
+    timingBias: 'EXACT' | 'FAST' | 'LATE',
+    reason?: MissReason
   ): void {
     if (grade === 'MISS' || grade === 'BAD') {
       if (this.tryConsumeShield()) {
@@ -500,6 +506,7 @@ class NeonBounceSekaiApp {
         combo: 0,
         scoreDelta: 0,
         timingBias,
+        reason,
         isCritical: note.kind === 'CRITICAL',
         isFlick: note.kind === 'FLICK',
         isHold: note.kind === 'HOLD',
@@ -676,7 +683,7 @@ class NeonBounceSekaiApp {
         if (!laneStillHeld && n.endTimeSec - songTime > 0.15) {
           n.holding = false;
           n.missed = true;
-          this.applyJudgment(n, 'MISS', 0, false, -60, 'FAST');
+          this.applyJudgment(n, 'MISS', 0, false, -60, 'FAST', 'HOLD_RELEASE');
           continue;
         }
         if (songTime >= n.endTimeSec) {
@@ -698,7 +705,7 @@ class NeonBounceSekaiApp {
       // Passed judgment window (+155ms) without hit -> MISS!
       if (!n.hit && songTime - n.timeSec > 0.155) {
         n.missed = true;
-        this.applyJudgment(n, 'MISS', 0, false, -80, 'LATE');
+        this.applyJudgment(n, 'MISS', 0, false, -80, 'LATE', 'UNPLAYED');
         if (!this.fsm.isPlaying()) return;
       }
     }

@@ -1,5 +1,6 @@
 import type { SekaiJudgeGrade } from '../gameplay/SekaiChart';
 import type { GameStateId } from './StateMachine';
+import type { MissReason, PressFeedback } from '../gameplay/InputFeedback';
 
 export interface GameEventMap {
   'state:changed': { from: GameStateId; to: GameStateId };
@@ -12,7 +13,9 @@ export interface GameEventMap {
     isCritical: boolean;
     isFlick: boolean;
     isHold: boolean;
+    reason?: MissReason;
   };
+  'input:feedback': { reason: PressFeedback };
   'shield:blocked': { remainShields: number };
   'fever:changed': { active: boolean; gauge: number; multiplier: number };
   'hud:update': {

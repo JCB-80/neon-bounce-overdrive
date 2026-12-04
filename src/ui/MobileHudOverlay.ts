@@ -1,3 +1,4 @@
+import { judgeFeedback, PRESS_LABELS } from '../gameplay/InputFeedback';
 import {
   BALL_SKINS,
   BUILTIN_TRACKS,
@@ -170,8 +171,8 @@ export class MobileHudOverlay {
       .nb-life-label { font-size: 10px; font-weight: 900; color: #34d399; text-align: right; margin: 5px 0 3px; }
       .nb-life-bar { height: 7px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(52,211,153,0.45); overflow: hidden; }
       .nb-life-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#38bdf8,#34d399); transition: width .18s ease-out, background .2s; }
-      .nb-judge { align-self: center; font-size: 30px; font-weight: 900; letter-spacing: 2px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
-      .nb-judge.show { opacity: 1; transform: scale(1.12) translateY(0); }
+      .nb-judge { align-self: center; width: max-content; max-width: 100%; margin-inline: auto; padding-inline: 4px; text-align: center; box-sizing: border-box; overflow-wrap: anywhere; font-size: clamp(16px, 5.4vw, 30px); line-height: 1.14; font-weight: 900; letter-spacing: 1px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
+      .nb-judge.show { opacity: 1; transform: scale(1) translateY(0); }
       .nb-mode-pills { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
       .nb-ghost-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(168,85,247,0.28); border: 1px solid rgba(192,132,252,0.55); color: #f3e8ff; }
       .nb-speed-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(250,204,21,0.22); border: 1px solid rgba(250,204,21,0.6); color: #fef08a; }
@@ -180,7 +181,9 @@ export class MobileHudOverlay {
       .nb-action-banner.jump { border-color: #facc15; color: #fef08a; box-shadow: 0 0 18px rgba(250,204,21,0.55); }
       .nb-hold-bar { height: 6px; border-radius: 99px; background: rgba(255,255,255,0.16); overflow: hidden; margin-top: 5px; }
       .nb-hold-fill { height: 100%; width: 0%; background: linear-gradient(90deg,#c084fc,#38bdf8,#facc15); transition: width .06s linear; }
-      .nb-swipe-hint { align-self: center; padding: 8px 16px; border-radius: 999px; background: rgba(15,23,42,0.65); border: 1px solid rgba(56,189,248,0.3); font-size: 11px; font-weight: 700; color: #bae6fd; margin-bottom: 18px; }
+      .nb-swipe-hint { align-self: center; max-width: calc(100% - 24px); padding: 7px 11px; border-radius: 12px; background: rgba(8,15,30,0.94); border: 1px solid #7dd3fc; font-size: clamp(11px, 3.3vw, 13px); font-weight: 800; line-height: 1.25; text-align: center; color: #f0f9ff; margin-bottom: max(12px, env(safe-area-inset-bottom)); pointer-events: none; overflow-wrap: anywhere; }
+      .nb-swipe-hint strong { display: block; }
+      .nb-swipe-hint small { display: block; margin-top: 3px; color: #bae6fd; font-size: 0.87em; }
       /* Modal Backdrop */
       .nb-modal-bg { pointer-events: auto; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 18px; z-index: 20; }
       .nb-card { width: 100%; max-width: 380px; padding: 18px; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; }
@@ -238,7 +241,7 @@ export class MobileHudOverlay {
         </div>
       </div>
       <div class="nb-judge" id="nb-judge" style="margin-bottom:26vh;">PERFECT</div>
-      <div class="nb-swipe-hint" id="nb-swipe-hint">🖐️ 검지 · 중지 · 약지 세로 연주 · 탭 / 롱홀드 / 플릭(▲) · PC: J·K·L</div>
+      <div class="nb-swipe-hint" id="nb-swipe-hint"><strong>노트가 흰 선에 닿으면 같은 칸을 누르세요</strong><small>연결된 노트는 동시에 · 긴 노트는 계속 누르기 · 화살표는 밀기</small></div>
     `;
     this.root.appendChild(this.ingameEl);
 
@@ -356,8 +359,11 @@ export class MobileHudOverlay {
       }
     });
 
-    this.bus.on('landing:judged', ({ grade, isCritical, isFlick, timingBias }) => {
-      const biasTag = timingBias === 'FAST' ? ' · FAST' : timingBias === 'LATE' ? ' · LATE' : '';
+    this.bus.on('input:feedback', ({ reason }) => {
+      this.showJudgePopup(PRESS_LABELS[reason], '#fbbf24', 580);
+    });
+
+    this.bus.on('landing:judged', ({ grade, isCritical, isFlick, timingBias, reason }) => {
       const label =
         grade === 'PERFECT'
           ? isCritical
@@ -365,7 +371,7 @@ export class MobileHudOverlay {
             : isFlick
               ? '▲ FLICK PERFECT'
               : 'PERFECT'
-          : `${grade}${biasTag}`;
+          : judgeFeedback(grade, timingBias, reason);
       const color =
         grade === 'PERFECT'
           ? isCritical
@@ -382,7 +388,7 @@ export class MobileHudOverlay {
     });
 
     this.bus.on('shield:blocked', ({ remainShields }) => {
-      this.showJudgePopup(`🛡️ SHIELD BLOCK! (${remainShields} 남음)`, '#38bdf8');
+      this.showJudgePopup(`🛡️ 방어 · 잔여 ${remainShields}`, '#38bdf8');
     });
 
     this.bus.on('run:miss', ({ canFreeRevive, canReviveMore, progressRatio }) => {
@@ -394,14 +400,14 @@ export class MobileHudOverlay {
     });
   }
 
-  private showJudgePopup(text: string, color: string): void {
+  private showJudgePopup(text: string, color: string, lifetimeMs = 420): void {
     this.judgeEl.textContent = text;
     this.judgeEl.style.color = color;
     this.judgeEl.classList.add('show');
     window.clearTimeout(this.judgeTimer);
     this.judgeTimer = window.setTimeout(() => {
       this.judgeEl.classList.remove('show');
-    }, 420);
+    }, lifetimeMs);
   }
 
   private applyState(state: GameStateId): void {
