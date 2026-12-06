@@ -90,6 +90,17 @@ async function main() {
     cdp = await connect();
     await waitFor(cdp, visible('#nb-play-btn'), 'Android lobby');
     report.s22Viewport = await cdp.evaluate('({width:innerWidth,height:innerHeight,dpr:devicePixelRatio})');
+    if (fs.existsSync(path.join(process.cwd(), 'public', 'art', 'pulse-stage-lobby-v1.png'))) {
+      report.lobbyArt = await cdp.evaluate(`(async () => {
+        const image = new Image();
+        image.src = './art/pulse-stage-lobby-v1.png';
+        await image.decode();
+        return { width: image.naturalWidth, height: image.naturalHeight,
+          background: getComputedStyle(document.querySelector('.nb-lobby')).backgroundImage };
+      })()`);
+      assert(report.lobbyArt.width > 0 && report.lobbyArt.height > 0 &&
+        report.lobbyArt.background.includes('pulse-stage-lobby-v1.png'), 'packaged Android lobby art did not load');
+    }
     capture('s22-lobby');
     await tapElement(cdp, '#nb-play-btn');
     await waitFor(cdp, visible('.nb-ingame:not(.nb-hidden)'), 'manual game');
