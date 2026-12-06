@@ -12,6 +12,7 @@ switch ($env:NEON_POST_BUILD_CHECK) {
     'ui' { & .\tests\play-queued.ps1 }
     'full' { & .\tests\fulltrack-queued.ps1 }
     'android' { & .\tests\android-virtual-queued.ps1 }
-    default { throw 'Set NEON_POST_BUILD_CHECK to ui, full, or android.' }
+    'lobby' { & .\tests\lobby-art-queued.ps1 }
+    default { throw 'Set NEON_POST_BUILD_CHECK to ui, full, android, or lobby.' }
 }
 exit $LASTEXITCODE

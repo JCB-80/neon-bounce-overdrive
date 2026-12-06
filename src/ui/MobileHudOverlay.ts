@@ -110,7 +110,7 @@ export class MobileHudOverlay {
       .nb-btn { pointer-events: auto; cursor: pointer; border: none; font-family: inherit; transition: transform .12s, filter .12s; white-space: nowrap; word-break: keep-all; }
       .nb-btn:active { transform: scale(0.95); }
       .nb-glass { background: rgba(10, 14, 34, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 16px; }
-      .nb-lobby { justify-content: space-between; padding: max(28px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(6,8,20,0.72) 0%, rgba(6,8,20,0.32) 45%, rgba(6,8,20,0.92) 100%); }
+      .nb-lobby { justify-content: space-between; padding: max(28px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(6,8,20,0.84) 0%, rgba(6,8,20,0.36) 45%, rgba(6,8,20,0.82) 100%), url('./art/pulse-stage-lobby-v1.png') center 64% / cover no-repeat; background-color: #060814; }
       .nb-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
       .nb-brand-wrap { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; }
       .nb-brand { flex-shrink: 0; font-size: 18px; font-weight: 900; letter-spacing: 0.8px; white-space: nowrap; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); -webkit-background-clip: text; color: transparent; }
