@@ -10,8 +10,8 @@ android {
         applicationId 'com.haman.neonbounce'
         minSdk 24
         targetSdk 35
-        versionCode 250
-        versionName '2.5.0'
+        versionCode 251
+        versionName '2.5.1'
     }
 
     signingConfigs {
@@ -41,8 +41,8 @@ android {
         release {
             minifyEnabled false
             shrinkResources false
-            resValue 'string', 'admob_app_id', (System.getenv('PULSE_ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713')
-            resValue 'string', 'admob_banner_unit_id', (System.getenv('PULSE_ADMOB_BANNER_ID') ?: 'ca-app-pub-3940256099942544/6300978111')
+            resValue 'string', 'admob_app_id', (System.getenv('PULSE_ADMOB_APP_ID') ?: 'ca-app-pub-2602397306322261~3059763129')
+            resValue 'string', 'admob_banner_unit_id', (System.getenv('PULSE_ADMOB_BANNER_ID') ?: 'ca-app-pub-2602397306322261/9920684941')
             if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
                 signingConfig signingConfigs.release
             }
