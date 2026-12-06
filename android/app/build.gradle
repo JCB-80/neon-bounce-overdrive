@@ -10,19 +10,19 @@ android {
         applicationId 'com.haman.neonbounce'
         minSdk 24
         targetSdk 35
-        versionCode 241
-        versionName '2.4.1'
+        versionCode 242
+        versionName '2.4.2'
     }
 
     signingConfigs {
         release {
-            def ksPath = System.getenv('RADAM_KEYSTORE_PATH') ?: 'H:/내 드라이브/20.스크래핑/구글안티그레비티작업용/PlayConsole_Keys/radam-upload.jks'
+            def ksPath = System.getenv('PULSE_KEYSTORE_PATH') ?: 'H:/내 드라이브/20.스크래핑/구글안티그레비티작업용/PlayConsole_Keys/pulse-stage-upload.jks'
             def ksFile = file(ksPath)
             if (ksFile.exists()) {
                 storeFile ksFile
-                storePassword System.getenv('RADAM_KEYSTORE_PASS') ?: 'radam2026!'
-                keyAlias System.getenv('RADAM_KEY_ALIAS') ?: 'radam-upload'
-                keyPassword System.getenv('RADAM_KEY_PASS') ?: 'radam2026!'
+                storePassword System.getenv('PULSE_KEYSTORE_PASS') ?: 'pulsestage2026!'
+                keyAlias System.getenv('PULSE_KEY_ALIAS') ?: 'pulse-stage-upload'
+                keyPassword System.getenv('PULSE_KEY_PASS') ?: 'pulsestage2026!'
             }
         }
     }
@@ -35,10 +35,14 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
+            resValue 'string', 'admob_app_id', 'ca-app-pub-3940256099942544~3347511713'
+            resValue 'string', 'admob_banner_unit_id', 'ca-app-pub-3940256099942544/6300978111'
         }
         release {
             minifyEnabled false
             shrinkResources false
+            resValue 'string', 'admob_app_id', (System.getenv('PULSE_ADMOB_APP_ID') ?: 'ca-app-pub-3940256099942544~3347511713')
+            resValue 'string', 'admob_banner_unit_id', (System.getenv('PULSE_ADMOB_BANNER_ID') ?: 'ca-app-pub-3940256099942544/6300978111')
             if (signingConfigs.release.storeFile != null && signingConfigs.release.storeFile.exists()) {
                 signingConfig signingConfigs.release
             }
@@ -59,4 +63,5 @@ dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.webkit:webkit:1.12.1'
     implementation 'com.android.billingclient:billing:7.1.1'
+    implementation 'com.google.android.gms:play-services-ads:23.6.0'
 }

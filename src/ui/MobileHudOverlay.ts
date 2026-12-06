@@ -654,7 +654,7 @@ export class MobileHudOverlay {
           <button class="nb-btn nb-dock-btn gem" id="nb-reward-btn" ${freeGemSt.ok ? '' : 'style="opacity:0.55;"'}><span style="font-size:15px;">🎁</span><span>${freeGemLabel.replace('🎁 ', '')}</span></button>
         </div>
         ${
-          save.adFreePass
+          save.adFreePass || window.AndroidAds
             ? ''
             : `<div class="nb-banner-ad" id="nb-banner-ad">
                 <div style="display:flex;align-items:center;gap:7px;min-width:0;">

@@ -5,7 +5,9 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -13,6 +15,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -33,6 +37,10 @@ import com.android.billingclient.api.Purchase;
 import com.android.billingclient.api.PurchasesUpdatedListener;
 import com.android.billingclient.api.QueryProductDetailsParams;
 import com.android.billingclient.api.QueryPurchasesParams;
+import com.google.android.gms.ads.AdRequest;
+import com.google.android.gms.ads.AdSize;
+import com.google.android.gms.ads.AdView;
+import com.google.android.gms.ads.MobileAds;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -44,6 +52,8 @@ import java.util.Set;
 
 public class MainActivity extends AppCompatActivity implements PurchasesUpdatedListener {
     private WebView webView;
+    private FrameLayout bannerContainer;
+    private AdView bannerAdView;
     private BillingClient billingClient;
     private final Map<String, ProductDetails> livePlayProducts = new HashMap<>();
     private String pendingSku = null;
@@ -104,6 +114,17 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
         }
     }
 
+    public class AndroidAdsBridge {
+        @JavascriptInterface
+        public void setBannerVisible(boolean visible) {
+            runOnUiThread(() -> {
+                if (bannerContainer != null) {
+                    bannerContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
+                }
+            });
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -115,10 +136,30 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
             getWindow().setAttributes(lp);
         }
 
+        LinearLayout rootLayout = new LinearLayout(this);
+        rootLayout.setOrientation(LinearLayout.VERTICAL);
+        rootLayout.setBackgroundColor(Color.parseColor("#040714"));
+
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#020617"));
+        webView.setBackgroundColor(Color.parseColor("#040714"));
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+
+        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1.0f
+        );
+        rootLayout.addView(webView, webParams);
+
+        bannerContainer = new FrameLayout(this);
+        bannerContainer.setBackgroundColor(Color.parseColor("#040714"));
+        bannerContainer.setVisibility(View.VISIBLE);
+        LinearLayout.LayoutParams adParams = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        rootLayout.addView(bannerContainer, adParams);
 
         WebSettings ws = webView.getSettings();
         ws.setJavaScriptEnabled(true);
@@ -157,9 +198,11 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
         });
         webView.setWebChromeClient(new WebChromeClient());
         webView.addJavascriptInterface(new AndroidBillingBridge(), "AndroidBilling");
+        webView.addJavascriptInterface(new AndroidAdsBridge(), "AndroidAds");
 
-        setContentView(webView);
+        setContentView(rootLayout);
         applyImmersiveFullscreen();
+        initAdMobBanner();
         initBillingClient();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
@@ -175,6 +218,24 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
         });
 
         webView.loadUrl("https://appassets.androidplatform.net/index.html");
+    }
+
+    private void initAdMobBanner() {
+        try {
+            MobileAds.initialize(this, initializationStatus -> {});
+            bannerAdView = new AdView(this);
+            bannerAdView.setAdSize(AdSize.BANNER);
+            bannerAdView.setAdUnitId(getString(R.string.admob_banner_unit_id));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL
+            );
+            bannerContainer.addView(bannerAdView, lp);
+            bannerAdView.loadAd(new AdRequest.Builder().build());
+        } catch (Exception ignored) {
+            if (bannerContainer != null) bannerContainer.setVisibility(View.GONE);
+        }
     }
 
     private void initBillingClient() {
@@ -297,12 +358,14 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
     @Override
     protected void onResume() {
         super.onResume();
+        if (bannerAdView != null) bannerAdView.resume();
         if (webView != null) webView.onResume();
         applyImmersiveFullscreen();
     }
 
     @Override
     protected void onPause() {
+        if (bannerAdView != null) bannerAdView.pause();
         if (webView != null) webView.onPause();
         super.onPause();
     }
@@ -325,6 +388,10 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
 
     @Override
     protected void onDestroy() {
+        if (bannerAdView != null) {
+            bannerAdView.destroy();
+            bannerAdView = null;
+        }
         if (billingClient != null) {
             try { billingClient.endConnection(); } catch (Exception ignored) {}
         }
