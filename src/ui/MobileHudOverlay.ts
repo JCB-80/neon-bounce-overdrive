@@ -185,7 +185,7 @@ export class MobileHudOverlay {
       .nb-album-card.tier-2 { background: linear-gradient(145deg, rgba(219,39,119,0.48), rgba(8,145,178,0.38)); }
       .nb-album-card.tier-3 { background: linear-gradient(145deg, rgba(217,119,6,0.52), rgba(190,18,60,0.46)); }
       .nb-album-card.selected { transform: translateY(-3px) scale(1.03); border-color: #fde047; box-shadow: 0 0 20px rgba(250,204,21,0.5), inset 0 1px 0 rgba(255,255,255,0.4); }
-      .nb-stage-tag { font-size: 9.5px; font-weight: 900; color: #ffffff; background: rgba(2,6,23,0.55); border: 1px solid rgba(255,255,255,0.28); padding: 1.5px 6px; border-radius: 6px; }
+      .nb-stage-tag { display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0; font-size: 9.5px; font-weight: 900; color: #ffffff; background: rgba(2,6,23,0.55); border: 1px solid rgba(255,255,255,0.28); padding: 1.5px 6px; border-radius: 6px; }
       .nb-badge { font-size: 9.5px; font-weight: 900; padding: 2px 7px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
       .nb-badge.EASY { background: rgba(16,185,129,0.28); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.55); }
       .nb-badge.NORMAL { background: rgba(56,189,248,0.28); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.55); }
@@ -197,7 +197,7 @@ export class MobileHudOverlay {
       .nb-dock-btn { padding: 9px 4px; border-radius: 14px; background: rgba(10,16,38,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.3); font-size: 11px; font-weight: 800; backdrop-filter: blur(10px); display: flex; flex-direction: column; align-items: center; gap: 2px; }
       .nb-dock-btn.shop { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; }
       .nb-dock-btn.gem { background: rgba(16,185,129,0.2); border-color: rgba(52,211,153,0.55); color: #6ee7b7; }
-      .nb-sec-btn { padding: 13px 4px; border-radius: 14px; background: rgba(15,23,42,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.34); font-size: 11px; font-weight: 800; backdrop-filter: blur(8px); }
+      .nb-sec-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; line-height: 1.2; text-align: center; padding: 12px 10px; border-radius: 14px; background: rgba(15,23,42,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.34); font-size: 13px; font-weight: 800; backdrop-filter: blur(8px); }
       .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; }
       .nb-shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px; border-radius: 12px; background: rgba(30,41,59,0.78); border: 1px solid rgba(148,163,184,0.22); text-align: left; }
       .nb-shop-row.vip { background: linear-gradient(135deg, rgba(250,204,21,0.2), rgba(244,63,94,0.18)); border-color: rgba(250,204,21,0.65); }
@@ -262,6 +262,7 @@ export class MobileHudOverlay {
       /* Modal Backdrop */
       .nb-modal-bg { pointer-events: auto; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 18px; z-index: 20; }
       .nb-card { width: 100%; max-width: 380px; padding: 18px; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; }
+      .nb-card > * { flex-shrink: 0; }
       .nb-card h3 { font-size: 18px; font-weight: 900; }
       .nb-revive-prompt .nb-play-btn { font-size: clamp(12px, 3.6vw, 15px); }
       .nb-failure-reason { padding: 9px 10px; border-radius: 10px; background: rgba(244,63,94,0.12); color: #fecdd3; font-size: 12px; line-height: 1.45; word-break: keep-all; }
