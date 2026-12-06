@@ -19,9 +19,10 @@ async function main() {
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const browser = await chromium.launch({ executablePath: process.env.NEON_CHROME_EXECUTABLE || 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: true });
   const report = { phase, browser: browser.version(), profile: { width: 360, height: 780, dpr: 1 }, errors: [] };
+  let page;
   try {
     const context = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, locale: 'ko-KR' });
-    const page = await context.newPage();
+    page = await context.newPage();
     page.on('pageerror', (error) => report.errors.push(String(error)));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
@@ -87,8 +88,11 @@ async function main() {
     for (const [fraction, label] of [[0.10, 'early'], [0.50, 'middle'], [0.78, 'late']]) {
       await page.waitForFunction((f) => {
         const app = window.__neonQaApp;
-        return app.fsm.isPlaying() && app.clock.getSongTimeSec() / app.activeStage.buffer.duration >= f;
+        return !app.fsm.isPlaying() || app.clock.getSongTimeSec() / app.activeStage.buffer.duration >= f;
       }, fraction, { timeout: 120000 });
+      if (!await page.evaluate(() => window.__neonQaApp.fsm.isPlaying())) {
+        throw new Error(`Playback stopped before the ${label} capture`);
+      }
       await page.screenshot({ path: path.join(output, `${label}.png`) });
     }
     await page.waitForFunction(() => document.querySelector('#nb-res-retry') || document.querySelector('#nb-revive-stop'), null, { timeout: 120000 });
@@ -120,6 +124,22 @@ async function main() {
     report.passed = true;
     console.log(`${phase}: first song finished using ${report.details.inputs.length} synthetic pointer inputs`);
     await context.close();
+  } catch (error) {
+    report.failure = String(error);
+    if (page && !page.isClosed()) {
+      try {
+        report.failureState = await page.evaluate(() => {
+          const app = window.__neonQaApp;
+          const data = window.__fullTrack;
+          return { state: app?.fsm.state, songTimeSec: app?.clock.getSongTimeSec(),
+            audioState: app?.clock.ctx?.state, durationSec: app?.activeStage?.buffer.duration,
+            inputs: data?.inputs, judgments: data?.judgments, drift: data?.drift,
+            visibleFailure: document.querySelector('#nb-failure-reason')?.textContent || null };
+        });
+        await page.screenshot({ path: path.join(output, 'failure-state.png') });
+      } catch (captureError) { report.captureError = String(captureError); }
+    }
+    throw error;
   } finally {
     fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2));
     await browser.close();
