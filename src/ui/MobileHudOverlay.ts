@@ -116,43 +116,62 @@ export class MobileHudOverlay {
       .nb-btn { pointer-events: auto; cursor: pointer; border: none; font-family: inherit; transition: transform .12s, filter .12s; white-space: nowrap; word-break: keep-all; }
       .nb-btn:active { transform: scale(0.95); }
       .nb-glass { background: rgba(10, 14, 34, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 16px; }
-      .nb-lobby { justify-content: space-between; padding: max(28px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(6,8,20,0.84) 0%, rgba(6,8,20,0.36) 45%, rgba(6,8,20,0.82) 100%), url('./art/pulse-stage-lobby-v1.png') center 64% / cover no-repeat; background-color: #060814; }
-      .nb-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-      .nb-brand-wrap { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; }
-      .nb-brand { flex-shrink: 0; font-size: 18px; font-weight: 900; letter-spacing: 0.8px; white-space: nowrap; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); -webkit-background-clip: text; color: transparent; }
-      .nb-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: keep-all; font-size: 10px; color: #94a3b8; letter-spacing: 0.4px; font-weight: 700; }
-      .nb-pills { display: flex; width: 100%; justify-content: flex-end; gap: 5px; align-items: center; }
-      .nb-pill { pointer-events: auto; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.3); color: #f8fafc; border-radius: 999px; padding: 6px 9px; font-size: 11px; font-weight: 700; white-space: nowrap; }
-      .nb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-      .nb-tab { padding: 8px 2px; border-radius: 12px; font-size: clamp(10px, 2.85vw, 11px); letter-spacing: -0.3px; font-weight: 800; color: #94a3b8; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.2); }
-      .nb-tab.active { color: #0f172a; background: linear-gradient(135deg,#38bdf8,#818cf8); border-color: transparent; box-shadow: 0 0 18px rgba(56,189,248,0.45); }
-      .nb-tracks { pointer-events: auto; flex: 1; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: rgba(56,189,248,0.55) transparent; }
+      @keyframes nb-shimmer {
+        0% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+        100% { background-position: 0% 50%; }
+      }
+      @keyframes nb-cta-sweep {
+        0% { transform: translateX(-140%) skewX(-24deg); }
+        48%, 100% { transform: translateX(260%) skewX(-24deg); }
+      }
+      @keyframes nb-disc-spin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
+      }
+      .nb-lobby { justify-content: space-between; padding: max(22px, env(safe-area-inset-top)) 13px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(4,7,20,0.82) 0%, rgba(4,7,20,0.22) 38%, rgba(4,7,20,0.52) 68%, rgba(4,7,20,0.88) 100%), url('./art/pulse-stage-lobby-v1.png') center 58% / cover no-repeat; background-color: #040714; }
+      .nb-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 16px; background: linear-gradient(135deg, rgba(8,14,36,0.82), rgba(22,12,42,0.72)); border: 1px solid rgba(56,189,248,0.34); box-shadow: 0 0 22px rgba(56,189,248,0.16), inset 0 1px 0 rgba(255,255,255,0.12); backdrop-filter: blur(12px); }
+      .nb-brand-wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
+      .nb-brand { flex-shrink: 0; font-size: 20px; font-weight: 900; font-style: italic; letter-spacing: 1px; white-space: nowrap; background: linear-gradient(90deg,#22d3ee,#f472b6,#fde047,#22d3ee); background-size: 220% 100%; animation: nb-shimmer 4.5s linear infinite; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 0 10px rgba(56,189,248,0.45)); }
+      .nb-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: keep-all; font-size: 10px; color: #bae6fd; letter-spacing: 0.4px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.32); }
+      .nb-pills { display: flex; width: 100%; justify-content: space-between; gap: 5px; align-items: center; }
+      .nb-pill { pointer-events: auto; background: rgba(10,16,38,0.82); border: 1px solid rgba(148,163,184,0.34); color: #f8fafc; border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
+      .nb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+      .nb-tab { padding: 7px 2px; border-radius: 12px; font-size: clamp(10px, 2.85vw, 11px); letter-spacing: -0.3px; font-weight: 800; color: #cbd5e1; background: rgba(8,13,32,0.72); border: 1px solid rgba(148,163,184,0.24); backdrop-filter: blur(8px); }
+      .nb-tab.active { color: #050816; background: linear-gradient(135deg,#22d3ee,#f472b6,#fde047); border-color: transparent; box-shadow: 0 0 18px rgba(244,114,182,0.45); }
+      .nb-hero-stage { margin-top: 7px; padding: 9px 11px; border-radius: 15px; background: linear-gradient(120deg, rgba(14,116,144,0.34), rgba(131,24,67,0.34), rgba(146,64,14,0.28)); border: 1px solid rgba(244,114,182,0.48); box-shadow: 0 0 22px rgba(236,72,153,0.24), inset 0 1px 0 rgba(255,255,255,0.18); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .nb-hero-disc { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; background: conic-gradient(#22d3ee, #f472b6, #fbbf24, #22d3ee); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 16px rgba(56,189,248,0.55); animation: nb-disc-spin 6s linear infinite; }
+      .nb-hero-disc-inner { width: 16px; height: 16px; border-radius: 50%; background: #050816; border: 2px solid #ffffff; }
+      .nb-tracks { pointer-events: auto; flex: 1; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 8px 0; display: flex; flex-direction: column; gap: 7px; padding-right: 3px; scrollbar-width: thin; scrollbar-color: rgba(244,114,182,0.65) transparent; }
       .nb-tracks::-webkit-scrollbar { width: 4px; }
-      .nb-tracks::-webkit-scrollbar-thumb { background: rgba(56,189,248,0.55); border-radius: 99px; }
-      .nb-scroll-hint { text-align: center; font-size: 10px; font-weight: 800; color: #7dd3fc; padding: 6px 8px; border-radius: 10px; background: rgba(15,23,42,0.65); border: 1px dashed rgba(56,189,248,0.35); }
-      .nb-track { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border-radius: 14px; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.22); text-align: left; color: #f8fafc; flex-shrink: 0; white-space: normal; }
-      .nb-track.selected { border-color: #38bdf8; background: rgba(14,116,144,0.34); box-shadow: 0 0 18px rgba(56,189,248,0.3); }
-      .nb-track-title { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
-      .nb-stage-tag { font-size: 10px; font-weight: 900; color: #38bdf8; background: rgba(56,189,248,0.16); padding: 2px 6px; border-radius: 6px; }
-      .nb-track-meta { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; word-break: keep-all; }
-      .nb-badge.EASY { background: rgba(16,185,129,0.22); color: #34d399; }
-      .nb-badge.NORMAL { background: rgba(56,189,248,0.22); color: #38bdf8; }
-      .nb-badge.HARD { background: rgba(244,63,94,0.25); color: #fb7185; }
-      .nb-badge.INSANE { background: linear-gradient(135deg, rgba(244,63,94,0.42), rgba(250,204,21,0.35)); color: #fde047; border: 1px solid rgba(244,63,94,0.6); }
-      .nb-lobby-rank { pointer-events: auto; margin-bottom: 8px; padding: 9px 11px; border-radius: 14px; background: rgba(10,16,38,0.82); border: 1px solid rgba(56,189,248,0.35); cursor: pointer; }
-      .nb-lr-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 900; color: #facc15; margin-bottom: 6px; }
+      .nb-tracks::-webkit-scrollbar-thumb { background: linear-gradient(180deg,#22d3ee,#f472b6,#fbbf24); border-radius: 99px; }
+      .nb-scroll-hint { text-align: center; font-size: 10px; font-weight: 800; color: #7dd3fc; padding: 6px 8px; border-radius: 10px; background: rgba(8,14,34,0.68); border: 1px dashed rgba(56,189,248,0.4); }
+      .nb-track { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 14px; border-radius: 14px; background: rgba(8,13,32,0.64); border: 1px solid rgba(148,163,184,0.22); backdrop-filter: blur(8px); text-align: left; color: #f8fafc; flex-shrink: 0; white-space: normal; overflow: hidden; }
+      .nb-track::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg,#22d3ee,#818cf8); opacity: 0.7; }
+      .nb-track.selected { border-color: #38bdf8; background: linear-gradient(125deg, rgba(14,116,144,0.48), rgba(157,23,77,0.34)); box-shadow: 0 0 22px rgba(56,189,248,0.42), inset 0 1px 0 rgba(255,255,255,0.2); }
+      .nb-track.selected::before { width: 5px; background: linear-gradient(180deg,#22d3ee,#f472b6,#fde047); opacity: 1; }
+      .nb-track-title { font-size: 13.5px; font-weight: 900; display: flex; align-items: center; gap: 6px; text-shadow: 0 1px 6px rgba(0,0,0,0.65); }
+      .nb-stage-tag { font-size: 10px; font-weight: 900; color: #67e8f9; background: rgba(34,211,238,0.18); border: 1px solid rgba(34,211,238,0.35); padding: 2px 6px; border-radius: 6px; }
+      .nb-track-meta { font-size: 10.5px; color: #cbd5e1; margin-top: 2px; }
+      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; word-break: keep-all; }
+      .nb-badge.EASY { background: rgba(16,185,129,0.24); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.45); }
+      .nb-badge.NORMAL { background: rgba(56,189,248,0.24); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); }
+      .nb-badge.HARD { background: rgba(236,72,153,0.28); color: #f9a8d4; border: 1px solid rgba(244,114,182,0.55); }
+      .nb-badge.INSANE { background: linear-gradient(135deg, rgba(244,63,94,0.48), rgba(250,204,21,0.38)); color: #fef08a; border: 1px solid rgba(250,204,21,0.65); box-shadow: 0 0 10px rgba(244,63,94,0.4); }
+      .nb-lobby-rank { pointer-events: auto; margin-bottom: 7px; padding: 8px 10px; border-radius: 14px; background: linear-gradient(135deg, rgba(8,14,36,0.82), rgba(24,14,48,0.78)); border: 1px solid rgba(56,189,248,0.4); box-shadow: 0 0 16px rgba(56,189,248,0.16); backdrop-filter: blur(10px); cursor: pointer; }
+      .nb-lr-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 900; color: #fde047; margin-bottom: 5px; }
       .nb-lr-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-      .nb-lr-chip { padding: 5px 6px; border-radius: 9px; background: rgba(30,41,59,0.72); border: 1px solid rgba(148,163,184,0.18); font-size: 10px; overflow: hidden; }
-      .nb-lr-chip.me { background: rgba(56,189,248,0.22); border-color: #38bdf8; }
+      .nb-lr-chip { padding: 5px 6px; border-radius: 9px; background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.2); font-size: 10px; overflow: hidden; }
+      .nb-lr-chip.me { background: rgba(56,189,248,0.24); border-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,0.28); }
       .nb-lr-name { font-weight: 800; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .nb-lr-score { font-weight: 900; color: #38bdf8; margin-top: 1px; }
-      .nb-lr-me-bar { margin-top: 6px; padding-top: 5px; border-top: 1px solid rgba(148,163,184,0.18); display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 800; color: #bae6fd; }
+      .nb-lr-me-bar { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(148,163,184,0.18); display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 800; color: #bae6fd; }
       .nb-mp3-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, rgba(236,72,153,0.25), rgba(56,189,248,0.25)); border: 1px dashed rgba(244,114,182,0.7); color: #fdf2f8; font-weight: 800; font-size: 13px; }
-      .nb-cta-row { display: grid; grid-template-columns: 0.78fr 0.78fr 0.78fr 1.38fr; gap: 5px; }
-      .nb-play-btn { padding: 14px 8px; border-radius: 16px; background: linear-gradient(135deg,#38bdf8,#a855f7); color: #fff; font-size: 15px; font-weight: 900; letter-spacing: 0.5px; box-shadow: 0 8px 28px rgba(56,189,248,0.45); }
-      .nb-sec-btn { padding: 13px 4px; border-radius: 14px; background: rgba(30,41,59,0.88); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.3); font-size: 11px; font-weight: 800; }
-      .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.22), rgba(244,63,94,0.22)); border-color: rgba(250,204,21,0.55); color: #fef08a; }
+      .nb-cta-row { display: grid; grid-template-columns: 0.78fr 0.78fr 0.78fr 1.42fr; gap: 5px; }
+      .nb-play-btn { position: relative; overflow: hidden; padding: 14px 8px; border-radius: 16px; background: linear-gradient(115deg,#06b6d4 0%,#ec4899 52%,#f59e0b 100%); color: #fff; font-size: 16px; font-weight: 900; letter-spacing: 0.8px; text-shadow: 0 2px 8px rgba(0,0,0,0.45); box-shadow: 0 0 24px rgba(236,72,153,0.52), 0 6px 20px rgba(6,182,212,0.4); border: 1px solid rgba(255,255,255,0.42); }
+      .nb-play-btn::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.45), rgba(255,255,255,0)); animation: nb-cta-sweep 2.8s ease-in-out infinite; pointer-events: none; }
+      .nb-sec-btn { padding: 13px 4px; border-radius: 14px; background: rgba(15,23,42,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.34); font-size: 11px; font-weight: 800; backdrop-filter: blur(8px); }
+      .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; box-shadow: 0 0 12px rgba(250,204,21,0.22); }
       .nb-shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px; border-radius: 12px; background: rgba(30,41,59,0.78); border: 1px solid rgba(148,163,184,0.22); text-align: left; }
       .nb-shop-row.vip { background: linear-gradient(135deg, rgba(250,204,21,0.2), rgba(244,63,94,0.18)); border-color: rgba(250,204,21,0.65); }
       .nb-buy-pill { padding: 7px 11px; border-radius: 10px; background: linear-gradient(135deg,#38bdf8,#818cf8); color: #0f172a; font-size: 11px; font-weight: 900; white-space: nowrap; flex-shrink: 0; }
@@ -573,6 +592,20 @@ export class MobileHudOverlay {
           }</span>
           <span style="color:#38bdf8;">선택곡 #${displayMyRank}위 ▸</span>
         </div>
+        <div class="nb-hero-stage">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+            <div class="nb-hero-disc"><div class="nb-hero-disc-inner"></div></div>
+            <div style="min-width:0;">
+              <div style="font-size:13px;font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <span class="nb-stage-tag">ST.${String(selTrack.stageNo).padStart(2, '0')}</span> ${selTrack.title}
+              </div>
+              <div style="font-size:10px;color:#e2e8f0;margin-top:2px;font-weight:700;">
+                ${selTrack.bpm} BPM · ${selTrack.speedMult.toFixed(2)}x · 최고 <strong style="color:#fde047;">${myBestSel.toLocaleString()}</strong>
+              </div>
+            </div>
+          </div>
+          <span class="nb-badge ${selTrack.difficulty}">${selTrack.difficulty}</span>
+        </div>
       </div>
 
       <div class="nb-tracks">
@@ -973,16 +1006,31 @@ export class MobileHudOverlay {
              }).join('')}
            </div>`
         : this.decorTab === 'NOTES'
-          ? `<div style="font-size:11px;font-weight:800;color:#38bdf8;">프리미엄 노트 스킨 4종 (플레이 화면 노트 디자인 즉시 변경)</div>
+          ? `<div style="font-size:11px;font-weight:800;color:#38bdf8;">프리미엄 네온 바 모양 7종 (내려오는 노트 실루엣 즉시 변경!)</div>
              <div style="display:flex;flex-direction:column;gap:6px;">
                ${NOTE_SKINS.map((ns) => {
                  const owned = save.unlockedNoteSkins.includes(ns.id);
                  const eq = save.equippedNoteSkin === ns.id;
+                 const svgMap: Record<NoteSkinId, string> = {
+                   classic_neon: `<rect x="4" y="6" width="44" height="14" rx="4" fill="#22d3ee" fill-opacity="0.7" stroke="#cffafe" stroke-width="2"/>`,
+                   crystal_glass: `<polygon points="10,5 42,5 48,11 48,15 42,21 10,21 4,15 4,11" fill="#38bdf8" fill-opacity="0.6" stroke="#ffffff" stroke-width="1.8"/>`,
+                   neon_capsule: `<rect x="4" y="6" width="44" height="14" rx="7" fill="#f472b6" fill-opacity="0.78" stroke="#fbcfe8" stroke-width="2"/><rect x="11" y="9" width="30" height="3" rx="1.5" fill="#ffffff"/>`,
+                   cyber_blade: `<polygon points="12,5 40,5 49,13 40,21 12,21 3,13" fill="#a855f7" fill-opacity="0.85" stroke="#ffffff" stroke-width="1.8"/>`,
+                   chevron_wing: `<polygon points="4,6 26,11 48,6 44,17 26,22 8,17" fill="#fbbf24" fill-opacity="0.82" stroke="#ffffff" stroke-width="1.8"/>`,
+                   star_jewel: `<rect x="4" y="6" width="44" height="14" rx="4" fill="#f472b6" fill-opacity="0.72" stroke="#fef08a" stroke-width="1.8"/><polygon points="26,5 28.5,10.5 34,13 28.5,15.5 26,21 23.5,15.5 18,13 23.5,10.5" fill="#ffffff"/>`,
+                   holo_rainbow: `<rect x="8" y="6" width="36" height="14" rx="4" fill="url(#holoG)" stroke="#ffffff" stroke-width="1.8"/><rect x="2" y="10" width="4" height="6" fill="#fff"/><rect x="46" y="10" width="4" height="6" fill="#fff"/>`,
+                 };
                  return `
                    <div class="nb-shop-row ${eq ? 'vip' : ''}">
-                     <div>
-                       <div style="font-size:12px;font-weight:900;">${ns.icon} ${ns.name}</div>
-                       <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${ns.desc}</div>
+                     <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+                       <svg width="52" height="26" viewBox="0 0 52 26" style="flex-shrink:0;filter:drop-shadow(0 0 6px rgba(56,189,248,0.65));">
+                         <defs><linearGradient id="holoG" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#22d3ee"/><stop offset="50%" stop-color="#f472b6"/><stop offset="100%" stop-color="#fde047"/></linearGradient></defs>
+                         ${svgMap[ns.id]}
+                       </svg>
+                       <div style="min-width:0;">
+                         <div style="font-size:12px;font-weight:900;">${ns.icon} ${ns.name}</div>
+                         <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${ns.desc}</div>
+                       </div>
                      </div>
                      <button class="nb-btn nb-buy-pill ${eq ? 'gold' : ''}" data-nskin="${ns.id}">
                        ${eq ? '✅ 장착 중' : owned ? '장착하기' : `💎 ${ns.priceGems}`}

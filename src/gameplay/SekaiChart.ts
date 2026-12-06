@@ -184,14 +184,15 @@ export function generateSekaiChartFromAudio(
     }
 
     if (freeLanes.length > 0) {
-      // 2-Button Simultaneous Chords across ALL 20 levels (progressively denser from LV.1 to LV.20!)
+      // Truly gentle EASY onboarding (ST.01~ST.02: 100% single notes!) -> progressive chords ST.03~ST.20
       let chordSize = 1;
-      const twoChordEvery = stageNo >= 16 ? 3 : stageNo >= 11 ? 4 : stageNo >= 6 ? 5 : 8;
-      if (isFirstStageLesson) {
+      const twoChordEvery =
+        stageNo >= 16 ? 3 : stageNo >= 11 ? 4 : stageNo >= 6 ? 5 : stageNo === 5 ? 8 : stageNo === 4 ? 10 : stageNo === 3 ? 14 : 9999;
+      if (isFirstStageLesson || stageNo <= 2) {
         chordSize = 1;
       } else if (stageNo >= 15 && isDrop && beatIndex % 8 === 0 && freeLanes.length === 3) {
         chordSize = 3; // 3-finger simultaneous power chord on LV.15~20!
-      } else if (beatIndex > 2 && beatIndex % twoChordEvery === 0 && freeLanes.length >= 2) {
+      } else if (beatIndex > 4 && beatIndex % twoChordEvery === 0 && freeLanes.length >= 2) {
         chordSize = 2; // 2-button simultaneous chord!
       }
 
@@ -264,73 +265,25 @@ export function generateSekaiChartFromAudio(
     }
 
     beatIndex++;
-    // Smooth 20-stage progressive density (LV.1 gentle -> LV.20 extreme!)
-    const useHalfBeat =
-      (stageNo >= 16 && (isDrop || beatIndex % 3 !== 0)) ||
-      (stageNo >= 11 && isDrop && beatIndex % 2 === 0) ||
-      (stageNo >= 6 && isDrop && beatIndex % 4 === 0);
-    tCursor += beatSec * (useHalfBeat ? 0.5 : 1.0);
-  }
-
-  if (stageNo !== 1 || notes.length < 8) return notes;
-
-  // In the first song, reshape a few existing single taps into short echo pairs
-  // only when a melody-rich phrase also has a real offbeat accent. The number of
-  // scored notes and all timing grades stay unchanged.
-  const lowPrefix = new Float64Array(numFrames + 1);
-  const midPrefix = new Float64Array(numFrames + 1);
-  const highPrefix = new Float64Array(numFrames + 1);
-  for (let i = 0; i < numFrames; i++) {
-    lowPrefix[i + 1] = lowPrefix[i] + lowE[i];
-    midPrefix[i + 1] = midPrefix[i] + midE[i];
-    highPrefix[i + 1] = highPrefix[i] + hiE[i];
-  }
-  const totalMidShare = midPrefix[numFrames] /
-    Math.max(1e-8, lowPrefix[numFrames] + midPrefix[numFrames] + highPrefix[numFrames]);
-  const phraseSec = beatSec * 4;
-  const firstTime = notes[0].timeSec;
-  const melodyRichAt = (time: number): boolean => {
-    const phrase = Math.max(0, Math.floor((time - firstTime) / phraseSec));
-    const begin = Math.max(0, Math.floor((firstTime + phrase * phraseSec) / frameDur));
-    const end = Math.min(numFrames, Math.ceil((firstTime + (phrase + 1) * phraseSec) / frameDur));
-    const low = lowPrefix[end] - lowPrefix[begin];
-    const mid = midPrefix[end] - midPrefix[begin];
-    const high = highPrefix[end] - highPrefix[begin];
-    return mid / Math.max(1e-8, low + mid + high) > totalMidShare + 0.006;
-  };
-  const hasOffbeatAccent = (time: number): boolean => {
-    // The energy frame covers 1024 samples; compare its centre to the target.
-    const center = Math.round((time - frameSize / (2 * sr)) / frameDur);
-    const radius = Math.max(1, Math.floor(0.045 / frameDur));
-    const rise = (i: number): number => Math.max(0, midE[i] - midE[i - 1]) + Math.max(0, hiE[i] - hiE[i - 1]);
-    let peakRise = 0;
-    for (let i = Math.max(1, center - radius); i <= Math.min(numFrames - 1, center + radius); i++) {
-      peakRise = Math.max(peakRise, rise(i));
+    // Smooth 20-stage progressive density:
+    // ST.01 (truly super-easy: 2.0 beats) -> ST.02 (1.5 avg) -> ST.03 (1.25 avg) -> ST.04~05 (1.0) -> ST.06~20 (half-beats)
+    let stepBeats = 1.0;
+    if (stageNo === 1) {
+      stepBeats = 2.0; // Super relaxed half-time groove for true beginner Stage 1!
+    } else if (stageNo === 2) {
+      stepBeats = beatIndex % 2 === 0 ? 2.0 : 1.0; // Gentle step-up on Stage 2
+    } else if (stageNo === 3) {
+      stepBeats = beatIndex % 4 === 0 ? 2.0 : 1.0; // Comfortable breathing room on Stage 3
+    } else {
+      const useHalfBeat =
+        (stageNo >= 16 && (isDrop || beatIndex % 3 !== 0)) ||
+        (stageNo >= 11 && isDrop && beatIndex % 2 === 0) ||
+        (stageNo >= 6 && isDrop && beatIndex % 4 === 0);
+      stepBeats = useHalfBeat ? 0.5 : 1.0;
     }
-    const from = Math.max(1, Math.floor((time - 0.24) / frameDur));
-    const to = Math.max(from + 1, Math.min(numFrames, Math.floor((time - 0.10) / frameDur)));
-    let earlierRise = 0;
-    for (let i = from; i < to; i++) earlierRise += rise(i);
-    return peakRise > (earlierRise / (to - from)) * 1.4 && peakRise > 1e-8;
-  };
-
-  const result = notes.slice();
-  let lastEcho = -Infinity;
-  for (let i = 1; i < notes.length; i++) {
-    const note = notes[i];
-    const previous = result[i - 1];
-    if (note.timeSec < buffer.duration * 0.5 || note.kind !== 'TAP' || note.chordCount !== 1 ||
-        previous.kind !== 'TAP' || previous.chordCount !== 1 || !melodyRichAt(note.timeSec)) continue;
-    const gap = note.timeSec - previous.timeSec;
-    if (gap < 0.4 || gap > beatSec * 1.1 || note.timeSec - lastEcho < phraseSec) continue;
-    const echoTime = previous.timeSec + gap * 0.5;
-    if (!hasOffbeatAccent(echoTime)) continue;
-    const safe = ([0, 1, 2] as const).filter((lane) => lane !== previous.lane && !notes.some((hold) =>
-      hold.kind === 'HOLD' && hold.lane === lane && hold.timeSec < echoTime && hold.endTimeSec + 0.14 > echoTime));
-    if (!safe.length) continue;
-    const lane = safe.includes(note.lane) ? note.lane : safe[0];
-    result[i] = { ...note, lane, timeSec: echoTime, endTimeSec: echoTime, lastTickSec: echoTime };
-    lastEcho = echoTime;
+    tCursor += beatSec * stepBeats;
   }
-  return result;
+
+  // Keep Stage 1 pure, ultra-easy, and relaxed (no surprise 8th-note offbeat doubles)
+  return notes;
 }

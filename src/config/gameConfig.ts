@@ -46,7 +46,14 @@ export type StageDecorId =
   | 'floating_rings'
   | 'star_warp';
 
-export type NoteSkinId = 'classic_neon' | 'crystal_glass' | 'holo_rainbow' | 'cyber_blade';
+export type NoteSkinId =
+  | 'classic_neon'
+  | 'crystal_glass'
+  | 'neon_capsule'
+  | 'cyber_blade'
+  | 'chevron_wing'
+  | 'star_jewel'
+  | 'holo_rainbow';
 export type HitSoundPackId = 'piano_soft' | 'mech_blue' | 'arcade_tamb' | 'taiko_drum';
 
 export interface StageDecorSpec {
@@ -555,10 +562,13 @@ export const STAGE_DECORS: readonly StageDecorSpec[] = [
 ];
 
 export const NOTE_SKINS: readonly NoteSkinSpec[] = [
-  { id: 'classic_neon', name: '클래식 네온', icon: '🟦', desc: '선명한 표준 3D 베벨 노트', priceGems: 0 },
-  { id: 'crystal_glass', name: '크리스탈 글래스', icon: '💎', desc: '투명 다이아몬드 광택 유리 노트', priceGems: 300 },
-  { id: 'holo_rainbow', name: '홀로그램 프리즘', icon: '🌈', desc: '무지개빛으로 실시간 변화하는 프리즘 노트', priceGems: 450 },
-  { id: 'cyber_blade', name: '사이버 블레이드', icon: '⚔️', desc: '날카로운 육각 플라즈마 블레이드 노트', priceGems: 600 },
+  { id: 'classic_neon', name: '3D 프로스트 아크릴', icon: '🧊', desc: '입체 반투명 발광 아크릴 블록 (기본)', priceGems: 0 },
+  { id: 'crystal_glass', name: '다이아몬드 프리즘', icon: '💎', desc: '팔각 컷팅 크리스탈 보석 바', priceGems: 250 },
+  { id: 'neon_capsule', name: '글로우 네온 캡슐', icon: '💊', desc: '유광 유리관 둥근 캡슐 네온 바', priceGems: 280 },
+  { id: 'cyber_blade', name: '사이버 블레이드', icon: '⚔️', desc: '날카로운 양날 육각 플라즈마 검날 바', priceGems: 350 },
+  { id: 'chevron_wing', name: 'V-윙 아케이드 쉐브론', icon: '🦅', desc: '전진 화살촉 V자 날개형 네온 바', priceGems: 380 },
+  { id: 'star_jewel', name: '스타 크라운 주얼', icon: '⭐', desc: '중앙 4각 별빛 보석이 박힌 왕관 바', priceGems: 450 },
+  { id: 'holo_rainbow', name: '홀로그램 프리즘 리본', icon: '🌈', desc: '실시간 무지개 발광 + 양옆 플로팅 윙', priceGems: 500 },
 ];
 
 export const HIT_SOUND_PACKS: readonly HitSoundPackSpec[] = [

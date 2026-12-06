@@ -1483,26 +1483,170 @@ export class SekaiStageRenderer {
     ctx.fill();
     ctx.restore();
 
+    const cxNote = nx + nw * 0.5;
     if (noteSkin === 'cyber_blade') {
-      // Sharp angled hexagonal plasma blade note!
-      const tip = Math.min(10, nw * 0.16);
-      ctx.beginPath();
-      ctx.moveTo(nx + tip, ny);
-      ctx.lineTo(nx + nw - tip, ny);
-      ctx.lineTo(nx + nw, y);
-      ctx.lineTo(nx + nw - tip, ny + nh);
-      ctx.lineTo(nx + tip, ny + nh);
-      ctx.lineTo(nx, y);
-      ctx.closePath();
+      // ⚔️ Sharp double-edged hexagonal plasma blade with 3D underside
+      const tip = Math.min(13 * scale, nw * 0.2);
+      const bladePath = (yOff: number) => {
+        ctx.beginPath();
+        ctx.moveTo(nx + tip, ny + yOff);
+        ctx.lineTo(nx + nw - tip, ny + yOff);
+        ctx.lineTo(nx + nw, y + yOff);
+        ctx.lineTo(nx + nw - tip, ny + nh + yOff);
+        ctx.lineTo(nx + tip, ny + nh + yOff);
+        ctx.lineTo(nx, y + yOff);
+        ctx.closePath();
+      };
+      ctx.save();
       ctx.fillStyle = fillCol;
+      ctx.globalAlpha = 0.9;
+      bladePath(slabDepth);
       ctx.fill();
+      ctx.globalAlpha = 0.85;
+      bladePath(0);
+      ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1, 1.8 * scale);
+      ctx.lineWidth = Math.max(1.2, (isNext ? 2.6 : 1.9) * scale);
       ctx.stroke();
+      // Razor plasma center energy core
       ctx.fillStyle = coreColor;
-      ctx.fillRect(nx + nw * 0.18, y - nh * 0.15, nw * 0.64, nh * 0.3);
+      ctx.beginPath();
+      ctx.moveTo(nx + tip * 1.15, y);
+      ctx.lineTo(cxNote, ny + nh * 0.28);
+      ctx.lineTo(nx + nw - tip * 1.15, y);
+      ctx.lineTo(cxNote, ny + nh * 0.72);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (noteSkin === 'crystal_glass') {
+      // 💎 Faceted 3D Octagonal Diamond Prism Bar with crystal refraction lines
+      const cut = Math.min(9 * scale, nh * 0.44);
+      const octPath = (yOff: number) => {
+        ctx.beginPath();
+        ctx.moveTo(nx + cut, ny + yOff);
+        ctx.lineTo(nx + nw - cut, ny + yOff);
+        ctx.lineTo(nx + nw, ny + cut + yOff);
+        ctx.lineTo(nx + nw, ny + nh - cut + yOff);
+        ctx.lineTo(nx + nw - cut, ny + nh + yOff);
+        ctx.lineTo(nx + cut, ny + nh + yOff);
+        ctx.lineTo(nx, ny + nh - cut + yOff);
+        ctx.lineTo(nx, ny + cut + yOff);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.fillStyle = fillCol;
+      ctx.globalAlpha = 0.85;
+      octPath(slabDepth);
+      ctx.fill();
+      ctx.globalAlpha = 0.56;
+      octPath(0);
+      ctx.fill();
+      // Internal diamond facet sheen
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(nx + cut, ny);
+      ctx.lineTo(nx + nw * 0.45, ny);
+      ctx.lineTo(nx + nw * 0.32, ny + nh);
+      ctx.lineTo(nx + cut, ny + nh);
+      ctx.closePath();
+      ctx.fill();
+      // Crystal outline
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.3, (isNext ? 2.6 : 2.0) * scale);
+      octPath(0);
+      ctx.stroke();
+      ctx.restore();
+    } else if (noteSkin === 'neon_capsule') {
+      // 💊 Ultra-Glossy 3D Neon Glass Tube Capsule (full semicircular ends)
+      const capR = nh * 0.5;
+      ctx.save();
+      ctx.fillStyle = fillCol;
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.roundRect(nx, ny + slabDepth, nw, nh, capR);
+      ctx.fill();
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, capR);
+      ctx.fill();
+      // Curved glossy white tube filament along top
+      ctx.globalAlpha = 0.88;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.roundRect(nx + capR * 0.7, ny + nh * 0.16, Math.max(4, nw - capR * 1.4), Math.max(2, nh * 0.28), capR * 0.4);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = Math.max(1.4, (isNext ? 2.8 : 2.1) * scale);
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, capR);
+      ctx.stroke();
+      ctx.restore();
+    } else if (noteSkin === 'chevron_wing') {
+      // 🦅 Forward-Swept Supersonic V-Wing Chevron Neon Bar
+      const sweep = Math.min(11 * scale, nh * 0.58);
+      const wingPath = (yOff: number) => {
+        ctx.beginPath();
+        ctx.moveTo(nx, ny + yOff);
+        ctx.lineTo(cxNote, ny + sweep * 0.55 + yOff);
+        ctx.lineTo(nx + nw, ny + yOff);
+        ctx.lineTo(nx + nw - sweep * 0.4, ny + nh * 0.72 + yOff);
+        ctx.lineTo(cxNote, ny + nh + sweep * 0.45 + yOff);
+        ctx.lineTo(nx + sweep * 0.4, ny + nh * 0.72 + yOff);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.fillStyle = fillCol;
+      ctx.globalAlpha = 0.9;
+      wingPath(slabDepth);
+      ctx.fill();
+      ctx.globalAlpha = 0.74;
+      wingPath(0);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(1.3, (isNext ? 2.6 : 2.0) * scale);
+      wingPath(0);
+      ctx.stroke();
+      ctx.restore();
+    } else if (noteSkin === 'star_jewel') {
+      // ⭐ Royal Notched Crown Bar with Glowing 4-Point Center Star Jewel
+      ctx.save();
+      ctx.fillStyle = fillCol;
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.roundRect(nx, ny + slabDepth, nw, nh, radius);
+      ctx.fill();
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, radius);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = Math.max(1.4, (isNext ? 2.8 : 2.1) * scale);
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, radius);
+      ctx.stroke();
+      // Center 4-point glowing star jewel
+      const sr = Math.max(5, nh * 0.58);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(cxNote, y - sr);
+      ctx.lineTo(cxNote + sr * 0.34, y - sr * 0.34);
+      ctx.lineTo(cxNote + sr, y);
+      ctx.lineTo(cxNote + sr * 0.34, y + sr * 0.34);
+      ctx.lineTo(cxNote, y + sr);
+      ctx.lineTo(cxNote - sr * 0.34, y + sr * 0.34);
+      ctx.lineTo(cxNote - sr, y);
+      ctx.lineTo(cxNote - sr * 0.34, y - sr * 0.34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
     } else {
-      // 3D Frosted-Glass Translucent Glowing Acrylic Slab (exact match to concert stage reference!)
+      // 🧊 3D Frosted-Glass Acrylic Slab (classic_neon) / 🌈 Hologram Ribbon with Floating Side Wings (holo_rainbow)
       ctx.save();
 
       // 3D extruded luminous front edge
@@ -1513,14 +1657,14 @@ export class SekaiStageRenderer {
       ctx.fill();
 
       // Frosted translucent top glass face
-      ctx.globalAlpha = noteSkin === 'crystal_glass' ? 0.48 : 0.62;
+      ctx.globalAlpha = 0.62;
       ctx.fillStyle = fillCol;
       ctx.beginPath();
       ctx.roundRect(nx, ny, nw, nh, radius);
       ctx.fill();
 
       // Inner bright translucent glass highlight sheen
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.44;
       ctx.fillStyle = coreColor;
       ctx.beginPath();
       ctx.roundRect(nx + 2.5, ny + 2, nw - 5, Math.max(3, nh * 0.46), Math.max(2, radius * 0.65));
@@ -1542,6 +1686,15 @@ export class SekaiStageRenderer {
       ctx.moveTo(nx + radius, ny + nh + slabDepth - 0.8);
       ctx.lineTo(nx + nw - radius, ny + nh + slabDepth - 0.8);
       ctx.stroke();
+
+      // Hologram Rainbow exclusive floating orbital side wing-fins!
+      if (noteSkin === 'holo_rainbow') {
+        const finW = Math.max(3, 6 * scale);
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.92;
+        ctx.fillRect(nx - finW - 2, y - nh * 0.25, finW, nh * 0.5);
+        ctx.fillRect(nx + nw + 2, y - nh * 0.25, finW, nh * 0.5);
+      }
 
       ctx.restore();
     }
