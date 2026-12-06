@@ -1,14 +1,18 @@
 import {
   BALL_SKINS,
   GAME_CONFIG,
+  HIT_EFFECT_CATALOG,
   HIT_SOUND_PACKS,
   IAP_PRODUCTS,
   NOTE_SKINS,
+  PROFILE_TITLE_CATALOG,
   SHOP_ITEMS,
   STAGE_DECORS,
   type GameModeId,
+  type HitEffectId,
   type HitSoundPackId,
   type NoteSkinId,
+  type ProfileTitleId,
   type StageDecorId,
   type TrackSpec,
 } from './config/gameConfig';
@@ -123,6 +127,8 @@ class NeonBounceSekaiApp {
       onBuyOrToggleDecor: (decorId) => this.handleBuyOrToggleDecor(decorId),
       onBuyOrEquipNoteSkin: (skinId) => this.handleBuyOrEquipNoteSkin(skinId),
       onBuyOrEquipHitSound: (soundId) => this.handleBuyOrEquipHitSound(soundId),
+      onBuyOrEquipHitEffect: (effectId) => this.handleBuyOrEquipHitEffect(effectId),
+      onBuyOrEquipTitle: (titleId) => this.handleBuyOrEquipTitle(titleId),
       onClaimSeasonTier: (level, isPrem) => this.handleClaimSeasonTier(level, isPrem),
       onBuyEmergencyOffer: () => this.handleBuyEmergencyOffer(),
       onReviveFree: () => this.resumeFromCheckpoint('FREE'),
@@ -267,6 +273,22 @@ class NeonBounceSekaiApp {
       this.sfx.playLanding('PERFECT', 5, false, 2);
     }
     return `${spec.icon} ${spec.name}: ${res.msg}`;
+  }
+
+  private handleBuyOrEquipHitEffect(effectId: HitEffectId): string {
+    const spec = HIT_EFFECT_CATALOG.find((e) => e.id === effectId);
+    if (!spec) return '히트 이펙트를 찾을 수 없습니다.';
+    const res = this.storage.buyOrEquipHitEffect(effectId, spec.priceGems);
+    if (res.ok) this.hud.renderLobby();
+    return `${spec.icon} ${spec.name}: ${res.msg}`;
+  }
+
+  private handleBuyOrEquipTitle(titleId: ProfileTitleId): string {
+    const spec = PROFILE_TITLE_CATALOG.find((t) => t.id === titleId);
+    if (!spec) return '칭호를 찾을 수 없습니다.';
+    const res = this.storage.buyOrEquipTitle(titleId, spec.priceGems);
+    if (res.ok) this.hud.renderLobby();
+    return `${spec.label}: ${res.msg}`;
   }
 
   private handleClaimSeasonTier(level: number, isPrem: boolean): string {
@@ -633,6 +655,8 @@ class NeonBounceSekaiApp {
         isFC: false,
         themeColorHex: this.getThemeColorHex(),
         noteSkin: this.storage.getSave().equippedNoteSkin,
+        hitEffect: this.storage.getSave().equippedHitEffect,
+        lifeRatio: 1,
         accentHex: 0x38bdf8,
         secondaryHex: 0xa855f7,
         equippedDecors: this.storage.getSave().equippedDecors,
@@ -746,6 +770,8 @@ class NeonBounceSekaiApp {
       isFC,
       themeColorHex: this.getThemeColorHex(),
       noteSkin: this.storage.getSave().equippedNoteSkin,
+      hitEffect: this.storage.getSave().equippedHitEffect,
+      lifeRatio: Math.max(0, Math.min(1, this.hp / MAX_HP)),
       accentHex: stage.track.accentHex,
       secondaryHex: stage.track.secondaryHex,
       equippedDecors: this.storage.getSave().equippedDecors,

@@ -1,4 +1,4 @@
-import type { NoteSkinId, StageDecorId } from '../config/gameConfig';
+import type { HitEffectId, NoteSkinId, StageDecorId } from '../config/gameConfig';
 import type { SekaiJudgeGrade, SekaiNote } from '../gameplay/SekaiChart';
 
 interface HitBurst {
@@ -42,6 +42,8 @@ export interface SekaiRenderState {
   isFC: boolean;
   themeColorHex: number;
   noteSkin: NoteSkinId;
+  hitEffect: HitEffectId;
+  lifeRatio: number; // 0..1 (for low-life crimson tension vignette)
   accentHex: number;
   secondaryHex: number;
   equippedDecors: readonly StageDecorId[];
@@ -66,8 +68,16 @@ export class SekaiStageRenderer {
   private readonly eqPeaks: number[] = Array(12).fill(0);
   private readonly laneFlash = [0, 0, 0];
   private beatPulse = 0;
+  private stageFlash = 0;
+  private stageFlashLabel = '';
+  private stageFlashColor = '#fde047';
+  private lastComboMilestone = 0;
+  private prevFeverActive = false;
   private cachedBgNormal: CanvasGradient | null = null;
   private cachedBgFever: CanvasGradient | null = null;
+  private cachedLaneGrads: [CanvasGradient | null, CanvasGradient | null, CanvasGradient | null] = [null, null, null];
+  private stageBgImg: HTMLImageElement | null = null;
+  private stageBgReady = false;
   private wooferCabSprite: HTMLCanvasElement | null = null;
   private wooferCabW = 58;
   private wooferCabH = 186;
@@ -76,6 +86,12 @@ export class SekaiStageRenderer {
     const c = canvas.getContext('2d', { alpha: false, desynchronized: true });
     if (!c) throw new Error('2D Canvas not supported');
     this.ctx = c;
+    const img = new Image();
+    img.onload = () => {
+      this.stageBgReady = img.naturalWidth > 0 && img.naturalHeight > 0;
+    };
+    img.src = './art/pulse-stage-lobby-v1.png';
+    this.stageBgImg = img;
     this.resize();
   }
 
@@ -100,6 +116,21 @@ export class SekaiStageRenderer {
     gFev.addColorStop(0.5, '#140c29');
     gFev.addColorStop(1, '#03040a');
     this.cachedBgFever = gFev;
+
+    // Pre-cache glossy 3-lane floor reflection gradients (Cyan / Magenta / Warm Gold)
+    const yStart = this.height * 0.36;
+    const laneGlowStops: [string, string, string][] = [
+      ['rgba(34, 211, 238, 0.02)', 'rgba(34, 211, 238, 0.11)', 'rgba(34, 211, 238, 0.25)'],
+      ['rgba(236, 72, 153, 0.04)', 'rgba(219, 39, 119, 0.16)', 'rgba(236, 72, 153, 0.30)'],
+      ['rgba(251, 191, 36, 0.02)', 'rgba(245, 158, 11, 0.11)', 'rgba(251, 191, 36, 0.25)'],
+    ];
+    for (let i = 0; i < 3; i++) {
+      const lg = this.ctx.createLinearGradient(0, yStart, 0, this.height);
+      lg.addColorStop(0, laneGlowStops[i][0]);
+      lg.addColorStop(0.55, laneGlowStops[i][1]);
+      lg.addColorStop(1, laneGlowStops[i][2]);
+      this.cachedLaneGrads[i] = lg;
+    }
 
     this.bakeWooferCabinetSprite();
   }
@@ -313,23 +344,23 @@ export class SekaiStageRenderer {
     }
   }
 
-  /** Perspective projection: depth=0 at judgment line, depth=1 at horizon */
+  /** Perspective projection: depth=0 at judgment line, depth=1 at horizon (aligned with concert stage front!) */
   private projectDepth(depth: number): { y: number; halfW: number; scale: number } {
     const w = this.width;
     const h = this.height;
-    const yHorizon = h * 0.14;
-    const yJudge = h * 0.81;
-    const halfTop = w * 0.15;
-    const halfJudge = w * 0.44;
+    const yHorizon = h * 0.365;
+    const yJudge = h * 0.805;
+    const halfTop = w * 0.135;
+    const halfJudge = w * 0.465;
 
     // Authentic 3D perspective curve (smooth acceleration toward judgment line)
-    const persp = 1 / (1 + Math.max(-0.22, depth) * 2.55);
-    const perspAtHorizon = 1 / (1 + 2.55);
+    const persp = 1 / (1 + Math.max(-0.24, depth) * 2.45);
+    const perspAtHorizon = 1 / (1 + 2.45);
     const norm = (persp - perspAtHorizon) / (1 - perspAtHorizon); // 1 at judge, 0 at horizon
 
     const y = yHorizon + (yJudge - yHorizon) * norm;
     const halfW = halfTop + (halfJudge - halfTop) * norm;
-    const scale = 0.28 + 0.72 * Math.max(0.05, norm);
+    const scale = 0.26 + 0.74 * Math.max(0.05, norm);
     return { y, halfW, scale };
   }
 
@@ -360,15 +391,113 @@ export class SekaiStageRenderer {
     }
 
     this.beatPulse = Math.max(0, this.beatPulse - dtSec * 3.8);
+    this.stageFlash = Math.max(0, this.stageFlash - dtSec * 1.45);
     for (let i = 0; i < 3; i++) {
       this.laneFlash[i] = Math.max(0, this.laneFlash[i] - dtSec * 5.2);
     }
 
-    // 1. Minimalist Clean Dark Stage Background (pre-cached gradient, zero per-frame alloc!)
+    // Track OVERDRIVE 2X activation & Combo Milestones (50 / 100 / 200 / 300+) for dramatic stage flash!
+    if (st.isLobby || st.combo === 0) {
+      this.lastComboMilestone = 0;
+      this.prevFeverActive = false;
+    } else {
+      if (st.feverActive && !this.prevFeverActive) {
+        this.stageFlash = 1.0;
+        this.stageFlashLabel = '⚡ OVERDRIVE 2X!';
+        this.stageFlashColor = '#fde047';
+      }
+      this.prevFeverActive = st.feverActive;
+
+      const milestone = Math.floor(st.combo / 50) * 50;
+      if (milestone >= 50 && milestone > this.lastComboMilestone) {
+        this.lastComboMilestone = milestone;
+        this.stageFlash = 0.92;
+        this.stageFlashLabel = st.isAP ? `🌈 ${milestone} AP COMBO!` : `🔥 ${milestone} COMBO!`;
+        this.stageFlashColor = st.isAP ? '#fde047' : '#f472b6';
+      }
+    }
+
+    // 1. Live Concert Arena Stage Backdrop (matches pulse-stage-lobby-v1.png!)
     const accentCss = hexToCss(st.themeColorHex || st.accentHex);
     const secCss = hexToCss(st.secondaryHex);
-    ctx.fillStyle = (st.feverActive ? this.cachedBgFever : this.cachedBgNormal) || '#050712';
+    ctx.fillStyle = (st.feverActive ? this.cachedBgFever : this.cachedBgNormal) || '#040814';
     ctx.fillRect(0, 0, w, h);
+
+    if (this.stageBgReady && this.stageBgImg) {
+      const iw = this.stageBgImg.naturalWidth;
+      const ih = this.stageBgImg.naturalHeight;
+      // Crop the upper concert arena + curved truss + LED silk wave + band stage (above the static runway notes)
+      const srcY = ih * 0.155;
+      const srcH = ih * 0.405;
+      const destH = h * 0.395;
+      ctx.drawImage(this.stageBgImg, 0, srcY, iw, srcH, 0, 0, w, destH);
+
+      // Subtle beat-reactive additive concert stage glow over silk wave & overhead lamps
+      if (this.beatPulse > 0.02 || st.feverActive) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const sg = ctx.createRadialGradient(w * 0.5, destH * 0.62, 10, w * 0.5, destH * 0.62, w * 0.56);
+        sg.addColorStop(0, st.feverActive ? 'rgba(250, 204, 21, 0.24)' : 'rgba(56, 189, 248, 0.22)');
+        sg.addColorStop(0.55, 'rgba(139, 92, 246, 0.12)');
+        sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.globalAlpha = Math.min(1, 0.28 + this.beatPulse * 0.72);
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, 0, w, destH * 1.15);
+        ctx.restore();
+      }
+
+      // Smooth vignette blend from stage riser into glossy arena floor
+      const fadeGrad = ctx.createLinearGradient(0, destH * 0.76, 0, destH + h * 0.08);
+      fadeGrad.addColorStop(0, 'rgba(4, 8, 20, 0)');
+      fadeGrad.addColorStop(0.65, 'rgba(4, 8, 20, 0.78)');
+      fadeGrad.addColorStop(1, 'rgba(4, 8, 20, 0.96)');
+      ctx.fillStyle = fadeGrad;
+      ctx.fillRect(0, destH * 0.76, w, destH * 0.24 + h * 0.08);
+    }
+
+    // Side Concert Guardrails + Warm Amber Floor Footlights (exact flanking detail from reference art!)
+    {
+      ctx.save();
+      const footLights = [0.435, 0.505, 0.595];
+      for (const side of [-1, 1]) {
+        const xNear = side < 0 ? 0 : w;
+        const xFar = side < 0 ? w * 0.22 : w * 0.78;
+        // Perspective crowd barricade rail
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.26)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(xFar, h * 0.39);
+        ctx.lineTo(xNear, h * 0.51);
+        ctx.moveTo(xFar, h * 0.435);
+        ctx.lineTo(xNear, h * 0.63);
+        ctx.stroke();
+
+        // Warm amber stage footlights + glossy floor reflections
+        for (let k = 0; k < footLights.length; k++) {
+          const fy = h * footLights[k];
+          const t = k / (footLights.length - 1);
+          const fx = side < 0 ? w * (0.16 - t * 0.13) : w * (0.84 + t * 0.13);
+          const fw = 9 + t * 8;
+          const fh = 4 + t * 3.5;
+
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          const fg = ctx.createRadialGradient(fx, fy, 1, fx, fy + 10, fw * 2.4);
+          fg.addColorStop(0, 'rgba(254, 240, 138, 0.65)');
+          fg.addColorStop(0.4, 'rgba(251, 146, 60, 0.28)');
+          fg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = fg;
+          ctx.fillRect(fx - fw * 2.4, fy - fw, fw * 4.8, fw * 3.2);
+          ctx.restore();
+
+          ctx.fillStyle = '#fef3c7';
+          ctx.beginPath();
+          ctx.roundRect(fx - fw * 0.5, fy - fh * 0.5, fw, fh, 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
 
     // Optional Monetizable Stage Decors (only rendered if purchased & placed by the player!)
     const hasDecor = (id: StageDecorId) => st.equippedDecors.includes(id);
@@ -484,45 +613,87 @@ export class SekaiStageRenderer {
       ctx.restore();
     }
 
-    // [Decor 3] 📊 Studio Segmented LED Spectrum Equalizer with Floating Peak-Hold Caps
+    // [Decor 3] 🏛️ Glowing Pixel-Matrix Concert LED Light Pillars (불빛 기둥 + Skyward Beams + Floor Reflection!)
     if (hasDecor('side_equalizer')) {
       ctx.save();
-      const segCount = 6;
-      const segW = 4;
-      const segGap = 2;
-      for (let i = 0; i < 12; i++) {
-        const yBar = h * 0.16 + i * 18;
-        const rawWave = 0.25 + 0.75 * Math.abs(Math.sin(nowSec * 5.2 + i * 0.72));
-        const level = Math.min(1, rawWave * 0.72 + this.beatPulse * 0.48);
-        if (level > this.eqPeaks[i]) {
-          this.eqPeaks[i] = level;
-        } else {
-          this.eqPeaks[i] = Math.max(0, this.eqPeaks[i] - dtSec * 0.65);
-        }
-        const litSegs = Math.max(1, Math.round(level * segCount));
-        const peakSeg = Math.min(segCount - 1, Math.floor(this.eqPeaks[i] * segCount));
+      const pillarW = Math.max(18, Math.round(w * 0.056));
+      const pillarTop = h * 0.145;
+      const pillarH = h * 0.29;
+      const rows = 12;
+      const rowH = (pillarH - 12) / rows;
 
-        for (let s = 0; s < segCount; s++) {
-          const isLit = s < litSegs;
-          const isPeak = s === peakSeg && this.eqPeaks[i] > 0.12;
-          if (!isLit && !isPeak) continue;
-          const tierCol =
+      for (const side of [0, 1]) {
+        const px = side === 0 ? 5 : w - 5 - pillarW;
+        const primaryCol = side === 0 ? '#22d3ee' : '#fbbf24';
+        const midCol = '#a855f7';
+
+        // Skyward additive light shaft shooting out the top of the pillar
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const beamGrad = ctx.createLinearGradient(0, pillarTop, 0, Math.max(0, pillarTop - h * 0.16));
+        beamGrad.addColorStop(0, st.feverActive ? '#fde047' : primaryCol);
+        beamGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.24 + this.beatPulse * 0.28;
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(px + 2, pillarTop);
+        ctx.lineTo(px + pillarW - 2, pillarTop);
+        ctx.lineTo(px + pillarW + 10, 0);
+        ctx.lineTo(px - 10, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Glossy floor reflection underneath the light pillar
+        const refGrad = ctx.createLinearGradient(0, pillarTop + pillarH, 0, pillarTop + pillarH + 54);
+        refGrad.addColorStop(0, st.feverActive ? '#fde047' : primaryCol);
+        refGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.22 + this.beatPulse * 0.22;
+        ctx.fillStyle = refGrad;
+        ctx.fillRect(px - 2, pillarTop + pillarH, pillarW + 4, 54);
+        ctx.restore();
+
+        // Metallic dark LED pillar housing
+        ctx.fillStyle = 'rgba(7, 11, 24, 0.92)';
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(px, pillarTop, pillarW, pillarH, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // Animated pixel-matrix LED segments climbing upward from base
+        const rawWave = 0.35 + 0.65 * Math.abs(Math.sin(nowSec * 5.8 + side * 1.3));
+        const level = Math.min(1, rawWave * 0.68 + this.beatPulse * 0.55);
+        if (level > this.eqPeaks[side]) {
+          this.eqPeaks[side] = level;
+        } else {
+          this.eqPeaks[side] = Math.max(0, this.eqPeaks[side] - dtSec * 0.55);
+        }
+        const litRows = Math.max(2, Math.round(level * rows));
+        const peakRow = Math.min(rows - 1, Math.floor(this.eqPeaks[side] * rows));
+
+        for (let r = 0; r < rows; r++) {
+          const ry = pillarTop + pillarH - 8 - (r + 1) * rowH;
+          const isLit = r < litRows;
+          const isPeak = r === peakRow;
+          const ledCol =
             isPeak && !isLit
               ? '#ffffff'
               : st.feverActive
                 ? '#fde047'
-                : s >= 5
-                  ? '#fb7185'
-                  : s >= 3
-                    ? secCss
-                    : accentCss;
-          ctx.fillStyle = tierCol;
-          ctx.globalAlpha = isPeak && !isLit ? 0.85 : 0.72 + this.beatPulse * 0.24;
-          const lx = 4 + s * (segW + segGap);
-          const rx = w - 4 - (s + 1) * segW - s * segGap;
-          ctx.fillRect(lx, yBar, segW, 10);
-          ctx.fillRect(rx, yBar, segW, 10);
+                : r >= 9
+                  ? '#f472b6'
+                  : r >= 5
+                    ? midCol
+                    : primaryCol;
+          ctx.fillStyle = isLit || isPeak ? ledCol : 'rgba(30, 41, 59, 0.45)';
+          ctx.globalAlpha = isPeak && !isLit ? 0.95 : isLit ? 0.85 + this.beatPulse * 0.15 : 0.45;
+          // 2 crisp pixel-matrix columns inside each pillar
+          const colW = (pillarW - 8) * 0.5 - 1;
+          ctx.fillRect(px + 4, ry + 1, colW, Math.max(3, rowH - 3));
+          ctx.fillRect(px + 4 + colW + 2, ry + 1, colW, Math.max(3, rowH - 3));
         }
+        ctx.globalAlpha = 1;
       }
       ctx.restore();
     }
@@ -542,6 +713,22 @@ export class SekaiStageRenderer {
         // Slight inward stage perspective tilt & bass vibration recoil
         const recoil = this.beatPulse * 2.2 * (isRight ? 1 : -1);
         ctx.translate(x + recoil, cabY);
+
+        // Grounded dark floor drop-shadow + glossy neon floor reflection under speaker base
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+        ctx.beginPath();
+        ctx.ellipse(cabW * 0.5, cabH + 4, cabW * 0.56, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const baseRef = ctx.createLinearGradient(0, cabH, 0, cabH + 34);
+        baseRef.addColorStop(0, isRight ? '#fbbf24' : '#22d3ee');
+        baseRef.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.24 + this.beatPulse * 0.25;
+        ctx.fillStyle = baseRef;
+        ctx.fillRect(2, cabH, cabW - 4, 34);
+        ctx.restore();
 
         // Ambient rear stage neon wall-wash glow behind cabinet
         ctx.save();
@@ -773,112 +960,195 @@ export class SekaiStageRenderer {
       ctx.restore();
     }
 
-    // [Decor 8] 🎉 Concert Crowd Glowstick Wave (Project SEKAI Live Penlights with Additive Glow Halo!)
+    // [Decor 8] 👥 Realistic Concert Crowd Silhouettes + Glowing Penlight Wave (실제 콘서트 관중 + 응원봉!)
     if (hasDecor('crowd_glowsticks')) {
       ctx.save();
-      const stickCols = [accentCss, secCss, '#fde047', '#34d399', '#f472b6'];
+      const stickCols = ['#22d3ee', '#f472b6', '#fde047', '#34d399', '#a855f7'];
       for (let side = 0; side < 2; side++) {
-        for (let k = 0; k < 5; k++) {
-          const bx = side === 0 ? 10 + k * 10 : w - 10 - k * 10;
-          const by = h * 0.955 - (k % 2) * 7;
-          const sway = Math.sin(nowSec * 6.8 + k * 0.85 + side * 1.4) * 0.42;
+        const rimCol = side === 0 ? 'rgba(56, 189, 248, 0.45)' : 'rgba(251, 191, 36, 0.45)';
+        // 2 depth rows of cheering crowd fans behind the left & right guardrails
+        for (let k = 0; k < 6; k++) {
+          const t = k / 5;
+          const bx = side === 0 ? 8 + t * (w * 0.13) : w - 8 - t * (w * 0.13);
+          const baseY = h * (0.945 - (k % 2) * 0.045 - t * 0.03);
+          const phase = k * 0.95 + side * 1.7;
+          const bounce = Math.abs(Math.sin(nowSec * 6.2 + phase)) * (3.5 + this.beatPulse * 5.5);
+          const py = baseY - bounce;
+          const headR = 6.2 - (k % 2) * 1.1;
+
+          // 1. Crowd fan silhouette (shoulders + head)
+          ctx.fillStyle = k % 2 === 0 ? '#060916' : '#0b1024';
+          ctx.beginPath();
+          ctx.ellipse(bx, py + headR * 2.2, headR * 1.85, headR * 1.65, 0, Math.PI, Math.PI * 2);
+          ctx.lineTo(bx + headR * 1.85, py + headR * 4.5);
+          ctx.lineTo(bx - headR * 1.85, py + headR * 4.5);
+          ctx.closePath();
+          ctx.fill();
+
+          // Stage-light shoulder rim highlight
+          ctx.strokeStyle = rimCol;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.ellipse(bx, py + headR * 2.2, headR * 1.82, headR * 1.62, 0, Math.PI * 1.1, Math.PI * 1.9);
+          ctx.stroke();
+
+          // Head silhouette + rim glow arc
+          ctx.fillStyle = k % 2 === 0 ? '#070b1a' : '#0d1329';
+          ctx.beginPath();
+          ctx.arc(bx, py, headR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = rimCol;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(bx, py, headR, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+
+          // 2. Raised cheering arm + glowing neon concert penlight
+          const sway = Math.sin(nowSec * 6.8 + phase) * 0.44;
           const col = stickCols[(k + side * 2) % stickCols.length];
-          const len = 24 + this.beatPulse * 9;
+          const len = 22 + this.beatPulse * 9;
+          const armX = bx + (side === 0 ? headR * 0.9 : -headR * 0.9);
+          const armY = py + headR * 0.6;
+
           ctx.save();
-          ctx.translate(bx, by);
+          ctx.translate(armX, armY);
           ctx.rotate(sway);
-          // Handle grip
-          ctx.fillStyle = '#1e293b';
-          ctx.fillRect(-1.8, -5, 3.6, 8);
-          // Outer additive glow halo
+
+          // Silhouette forearm
+          ctx.strokeStyle = '#090e20';
+          ctx.lineWidth = 3.6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 6);
+          ctx.lineTo(0, -4);
+          ctx.stroke();
+
+          // Penlight handle grip
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(-1.7, -7, 3.4, 6);
+
+          // Additive penlight outer neon halo
           ctx.globalCompositeOperation = 'lighter';
           ctx.strokeStyle = col;
-          ctx.lineWidth = 8;
-          ctx.lineCap = 'round';
-          ctx.globalAlpha = 0.28 + this.beatPulse * 0.25;
+          ctx.lineWidth = 9.5;
+          ctx.globalAlpha = 0.30 + this.beatPulse * 0.28;
           ctx.beginPath();
-          ctx.moveTo(0, -5);
-          ctx.lineTo(0, -len);
+          ctx.moveTo(0, -7);
+          ctx.lineTo(0, -7 - len);
           ctx.stroke();
-          // Crisp colored tube
+
+          // Crisp colored glow tube
           ctx.lineWidth = 3.8;
-          ctx.globalAlpha = 0.85;
+          ctx.globalAlpha = 0.88;
           ctx.beginPath();
-          ctx.moveTo(0, -5);
-          ctx.lineTo(0, -len);
+          ctx.moveTo(0, -7);
+          ctx.lineTo(0, -7 - len);
           ctx.stroke();
-          // Hot white inner filament
+
+          // White-hot inner filament core
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1.4;
-          ctx.globalAlpha = 0.9;
+          ctx.globalAlpha = 0.94;
           ctx.beginPath();
-          ctx.moveTo(0, -6);
-          ctx.lineTo(0, -len + 1);
+          ctx.moveTo(0, -8);
+          ctx.lineTo(0, -6 - len);
           ctx.stroke();
+
           ctx.restore();
         }
       }
       ctx.restore();
     }
 
-    // 2. 3D Perspective Trapezoid Highway (3 Wide Portrait Lanes)
+    // 2. 3D Perspective Glossy Reflective 3-Color Runway (Cyan / Magenta / Warm Gold)
     const pTop = this.projectDepth(1.0);
     const pJudge = this.projectDepth(0.0);
-    const pBot = this.projectDepth(-0.14);
+    const pBot = this.projectDepth(-0.18);
     const cx = w * 0.5;
 
-    // Dark semi-transparent highway floor for razor-sharp note readability
+    // Glossy dark wet-floor highway base
     ctx.beginPath();
     ctx.moveTo(cx - pTop.halfW, pTop.y);
     ctx.lineTo(cx + pTop.halfW, pTop.y);
     ctx.lineTo(cx + pBot.halfW, pBot.y);
     ctx.lineTo(cx - pBot.halfW, pBot.y);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(8, 12, 30, 0.88)';
+    ctx.fillStyle = 'rgba(4, 8, 20, 0.86)';
     ctx.fill();
 
-    // Touch-reactive lane press beams (only light up when touching that lane!)
+    // Per-lane glossy neon floor reflection washes (Cyan | Magenta | Gold)
+    const laneRgba: [string, string, string] = ['34, 211, 238', '236, 72, 153', '251, 191, 36'];
+    const laneHex: [string, string, string] = ['#22d3ee', '#f472b6', '#fbbf24'];
     for (let lane = 0 as 0 | 1 | 2; lane < 3; lane = (lane + 1) as 0 | 1 | 2) {
+      const topSpan = this.laneSpanAt(1.0, lane);
+      const botSpan = this.laneSpanAt(-0.18, lane);
+      ctx.beginPath();
+      ctx.moveTo(topSpan.x0, topSpan.y);
+      ctx.lineTo(topSpan.x1, topSpan.y);
+      ctx.lineTo(botSpan.x1, botSpan.y);
+      ctx.lineTo(botSpan.x0, botSpan.y);
+      ctx.closePath();
+      if (this.cachedLaneGrads[lane]) {
+        ctx.fillStyle = this.cachedLaneGrads[lane]!;
+        ctx.fill();
+      }
+
+      // Touch-reactive lane press glow in each lane's signature color
       const held = !st.isLobby && st.heldLanes[lane];
       const flash = this.laneFlash[lane];
-      const strength = Math.max(held ? 0.24 : 0, flash * 0.34);
+      const strength = Math.max(held ? 0.26 : 0, flash * 0.38);
       if (strength > 0.01) {
-        const topSpan = this.laneSpanAt(1.0, lane);
-        const botSpan = this.laneSpanAt(-0.14, lane);
-        const laneGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
-        laneGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
-        laneGrad.addColorStop(0.65, `rgba(56, 189, 248, ${(strength * 0.7).toFixed(3)})`);
-        laneGrad.addColorStop(1, `rgba(125, 211, 252, ${strength.toFixed(3)})`);
-        ctx.beginPath();
-        ctx.moveTo(topSpan.x0, topSpan.y);
-        ctx.lineTo(topSpan.x1, topSpan.y);
-        ctx.lineTo(botSpan.x1, botSpan.y);
-        ctx.lineTo(botSpan.x0, botSpan.y);
-        ctx.closePath();
-        ctx.fillStyle = laneGrad;
+        const rgb = laneRgba[lane];
+        const pressGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
+        pressGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+        pressGrad.addColorStop(0.55, `rgba(${rgb}, ${(strength * 0.65).toFixed(3)})`);
+        pressGrad.addColorStop(1, `rgba(${rgb}, ${strength.toFixed(3)})`);
+        ctx.fillStyle = pressGrad;
         ctx.fill();
       }
     }
 
-    // Perspective lane border & divider lines
+    // 4 Glowing Neon Perspective Lane Rails (Cyan | Magenta | Magenta | Gold)
+    const railColors = st.feverActive
+      ? ['#fde047', '#f472b6', '#f472b6', '#fde047']
+      : ['#22d3ee', '#f472b6', '#f472b6', '#fbbf24'];
+    ctx.save();
     for (let i = 0; i <= 3; i++) {
       const ratio = i / 3;
       const xTop = cx - pTop.halfW + pTop.halfW * 2 * ratio;
       const xBot = cx - pBot.halfW + pBot.halfW * 2 * ratio;
+      const col = railColors[i];
+
+      // Outer additive neon bloom
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.42 + this.beatPulse * 0.22;
+      ctx.lineWidth = i === 1 || i === 2 ? 7 : 6;
       ctx.beginPath();
       ctx.moveTo(xTop, pTop.y);
       ctx.lineTo(xBot, pBot.y);
-      const isOuter = i === 0 || i === 3;
-      ctx.strokeStyle = isOuter
-        ? st.feverActive
-          ? 'rgba(250, 204, 21, 0.85)'
-          : 'rgba(56, 189, 248, 0.82)'
-        : 'rgba(148, 163, 184, 0.32)';
-      ctx.lineWidth = isOuter ? 2.5 : 1.25;
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp inner colored rail + white-hot core
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(xTop, pTop.y);
+      ctx.lineTo(xBot, pBot.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(xTop, pTop.y);
+      ctx.lineTo(xBot, pBot.y);
       ctx.stroke();
     }
+    ctx.restore();
 
-    // Subtle scrolling beat grid lines on the highway
+    // Subtle scrolling beat grid lines on the glossy runway
     const scrollPhase = (st.isLobby ? nowSec * 1.4 : st.songTimeSec * 2.0) % 1;
     for (let k = 0; k < 6; k++) {
       const d = (k + (1 - scrollPhase)) / 6;
@@ -887,47 +1157,58 @@ export class SekaiStageRenderer {
       ctx.beginPath();
       ctx.moveTo(cx - pg.halfW, pg.y);
       ctx.lineTo(cx + pg.halfW, pg.y);
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.09)';
       ctx.lineWidth = 1;
       ctx.stroke();
     }
 
-    // 3. Crisp Glowing Judgment Line (Project SEKAI signature bar!)
+    // 3. Color-Matched Glowing Judgment Line (Cyan / Magenta / Gold segments + crisp white core)
     ctx.save();
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
-    ctx.fillRect(cx - pJudge.halfW, pJudge.y - 6, pJudge.halfW * 2, 12);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(cx - pJudge.halfW, pJudge.y - 2, pJudge.halfW * 2, 4);
+    for (let lane = 0 as 0 | 1 | 2; lane < 3; lane = (lane + 1) as 0 | 1 | 2) {
+      const sp = this.laneSpanAt(0, lane);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = `rgba(${laneRgba[lane]}, 0.34)`;
+      ctx.fillRect(sp.x0, sp.y - 6, sp.x1 - sp.x0, 12);
+      ctx.restore();
+      ctx.fillStyle = laneHex[lane];
+      ctx.fillRect(sp.x0, sp.y - 2.2, sp.x1 - sp.x0, 4.4);
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.fillRect(cx - pJudge.halfW, pJudge.y - 1.1, pJudge.halfW * 2, 2.2);
     ctx.restore();
 
-    // Ergonomic 3-finger touch zone labels (검지 · 중지 · 약지 / PC: J · K · L)
+    // Sleek color-matched 3-finger touch zone pills (왼쪽 · J / 가운데 · K / 오른쪽 · L)
     if (!st.isLobby) {
       const labels = ['왼쪽 · J', '가운데 · K', '오른쪽 · L'];
       ctx.font = '800 12px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       for (let lane = 0 as 0 | 1 | 2; lane < 3; lane = (lane + 1) as 0 | 1 | 2) {
-        // A small negative depth puts the pads below the judgment line, inside the viewport.
-        const sp = this.laneSpanAt(-0.01, lane);
-        // Subtle ergonomic finger rest pad indicator (Middle finger slightly higher arc!)
-        const arcOffset = lane === 1 ? -4 : 3;
+        const sp = this.laneSpanAt(-0.025, lane);
+        const arcOffset = lane === 1 ? -3 : 3;
         const cue = nextLanes[lane] && nextTime - st.songTimeSec <= approachSec;
-        ctx.fillStyle = st.heldLanes[lane] ? 'rgba(56, 189, 248, 0.25)' : cue ? 'rgba(56, 189, 248, 0.15)' : 'rgba(15, 23, 42, 0.55)';
-        ctx.strokeStyle = st.heldLanes[lane] || cue ? '#7dd3fc' : 'rgba(148, 163, 184, 0.28)';
-        ctx.lineWidth = 1.4;
+        const rgb = laneRgba[lane];
+        ctx.fillStyle = st.heldLanes[lane]
+          ? `rgba(${rgb}, 0.30)`
+          : cue
+            ? `rgba(${rgb}, 0.16)`
+            : 'rgba(6, 10, 24, 0.56)';
+        ctx.strokeStyle = st.heldLanes[lane] || cue ? laneHex[lane] : `rgba(${rgb}, 0.34)`;
+        ctx.lineWidth = st.heldLanes[lane] || cue ? 1.7 : 1.1;
         ctx.beginPath();
-        ctx.roundRect(sp.x0 + 8, sp.y - 2 + arcOffset, sp.x1 - sp.x0 - 16, 28, 8);
+        ctx.roundRect(sp.x0 + 8, sp.y + 4 + arcOffset, sp.x1 - sp.x0 - 16, 26, 8);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = st.heldLanes[lane] || cue ? '#ffffff' : 'rgba(203, 213, 225, 0.72)';
-        ctx.fillText(labels[lane], sp.cx, sp.y + 16 + arcOffset);
+        ctx.fillStyle = st.heldLanes[lane] || cue ? '#ffffff' : 'rgba(226, 232, 240, 0.80)';
+        ctx.fillText(labels[lane], sp.cx, sp.y + 21 + arcOffset);
       }
     }
 
-    // 4. Big Crisp SEKAI-Style Center COMBO Counter (fixed font size + transform scale -> zero Skia glyph re-raster!)
+    // 4. Big Crisp SEKAI-Style Center COMBO Counter (positioned cleanly over upper runway below band stage!)
     if (!st.isLobby && st.combo >= 2) {
       ctx.save();
-      ctx.translate(cx, h * 0.30);
+      ctx.translate(cx, h * 0.465);
       const pulseScale = 1 + this.beatPulse * 0.1;
       ctx.scale(pulseScale, pulseScale);
       ctx.textAlign = 'center';
@@ -937,10 +1218,10 @@ export class SekaiStageRenderer {
           ? '#f472b6'
           : st.feverActive
             ? 'rgba(250, 204, 21, 0.92)'
-            : 'rgba(224, 242, 254, 0.88)';
-      ctx.font = '900 46px -apple-system, BlinkMacSystemFont, sans-serif';
+            : 'rgba(224, 242, 254, 0.92)';
+      ctx.font = '900 44px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillText(String(st.combo), 0, 0);
-      ctx.fillStyle = st.isAP ? '#fde047' : st.isFC ? '#f472b6' : 'rgba(148, 163, 184, 0.85)';
+      ctx.fillStyle = st.isAP ? '#fde047' : st.isFC ? '#f472b6' : 'rgba(148, 163, 184, 0.88)';
       ctx.font = '800 11px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.fillText(st.isAP ? '★ AP COMBO' : st.isFC ? '✦ FC COMBO' : 'COMBO', 0, 16);
       ctx.restore();
@@ -1018,7 +1299,12 @@ export class SekaiStageRenderer {
       }
 
       // Give the next pending note or chord a high-contrast outline without changing its timing.
-      // Pass C: Individual Crisp Beveled Notes (Tap / Critical Gold / Pink Flick / Hold Head)
+      // Pass C: Individual 3D Frosted-Glass Glowing Acrylic Notes (Lane-Matched Cyan / Magenta / Gold!)
+      const laneNoteColors: [string, string][] = [
+        ['#22d3ee', '#cffafe'], // Lane 0 (Left): Electric Cyan
+        ['#f472b6', '#fce7f3'], // Lane 1 (Center): Hot Pink / Magenta
+        ['#fbbf24', '#fef3c7'], // Lane 2 (Right): Warm Amber Gold
+      ];
       for (const n of st.notes) {
         if (n.hit || n.missed) continue;
         const d = (n.timeSec - st.songTimeSec) / approachSec;
@@ -1026,18 +1312,19 @@ export class SekaiStageRenderer {
         const sp = this.laneSpanAt(d, n.lane);
         const isNext = Math.abs(n.timeSec - nextTime) < 0.002;
         if (n.kind === 'CRITICAL') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#facc15', '#fef9c3', false, st.noteSkin, nowSec, isNext);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#fde047', '#ffffff', false, st.noteSkin, nowSec, isNext);
         } else if (n.kind === 'FLICK') {
           this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#fb7185', '#ffe4e6', true, st.noteSkin, nowSec, isNext);
         } else if (n.kind === 'HOLD') {
           this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#10b981', '#d1fae5', false, st.noteSkin, nowSec, isNext);
         } else {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#38bdf8', '#e0f2fe', false, st.noteSkin, nowSec, isNext);
+          const [mCol, cCol] = laneNoteColors[n.lane];
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, mCol, cCol, false, st.noteSkin, nowSec, isNext);
         }
       }
     }
 
-    // 6. Crisp Hit Bursts right on the Judgment Line (never obscure upper lanes!)
+    // 6. Crisp Hit Bursts right on the Judgment Line (4 customizable Hit Effect Skins!)
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       const b = this.bursts[i];
       b.life -= dtSec;
@@ -1050,20 +1337,137 @@ export class SekaiStageRenderer {
       const sp = this.laneSpanAt(0, b.lane);
       const r = 18 + p * (b.isCritical ? 46 : 34);
       ctx.save();
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.beginPath();
-      ctx.ellipse(sp.cx, sp.y, r, r * 0.45, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = b.isCritical ? 4 : 3;
-      ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alpha * 0.92;
+
+      if (st.hitEffect === 'diamond_shard') {
+        // 💎 8-way faceted diamond crystal shard burst
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = b.isCritical ? 3.5 : 2.5;
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.y, r * 0.9, r * 0.4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const ang = (k / 8) * Math.PI * 2 + 0.35;
+          const dist = 10 + p * 44;
+          const sx = sp.cx + Math.cos(ang) * dist;
+          const sy = sp.y + Math.sin(ang) * dist * 0.55 - p * 12;
+          const sz = Math.max(2, 6.5 * alpha);
+          ctx.fillStyle = k % 2 === 0 ? '#ffffff' : b.color;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - sz);
+          ctx.lineTo(sx + sz * 0.65, sy);
+          ctx.lineTo(sx, sy + sz);
+          ctx.lineTo(sx - sz * 0.65, sy);
+          ctx.closePath();
+          ctx.fill();
+        }
+      } else if (st.hitEffect === 'gold_fireworks') {
+        // 🔥 Concert gold fireworks sparks + twin golden shockwave
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.y, r * 1.1, r * 0.48, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#f97316';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.y, r * 0.72, r * 0.32, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 10; k++) {
+          const ang = -Math.PI + (k / 9) * Math.PI;
+          const dist = 12 + p * 54;
+          const sx = sp.cx + Math.cos(ang) * dist;
+          const sy = sp.y + Math.sin(ang) * dist * 0.85 + p * p * 18;
+          ctx.fillStyle = k % 2 === 0 ? '#fef08a' : '#fb923c';
+          ctx.beginPath();
+          ctx.arc(sx, sy, Math.max(1.5, 3.6 * alpha), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (st.hitEffect === 'holo_shockwave') {
+        // 🌈 Prismatic hologram double-ring + 4-point star cross lens-flare
+        const hue = Math.round((nowSec * 220 + b.lane * 110 + p * 140) % 360);
+        const holoCol = `hsl(${hue}, 96%, 66%)`;
+        const holoCol2 = `hsl(${(hue + 95) % 360}, 96%, 68%)`;
+        ctx.strokeStyle = holoCol;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.y, r * 1.15, r * 0.5, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = holoCol2;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.y, r * 0.68, r * 0.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        // 4-point star flare
+        const flareW = (28 + p * 26) * alpha;
+        const flareH = (16 + p * 16) * alpha;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(sp.cx - flareW, sp.y);
+        ctx.lineTo(sp.cx, sp.y - 2.6);
+        ctx.lineTo(sp.cx + flareW, sp.y);
+        ctx.lineTo(sp.cx, sp.y + 2.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(sp.cx, sp.y - flareH);
+        ctx.lineTo(sp.cx + 2.4, sp.y);
+        ctx.lineTo(sp.cx, sp.y + flareH);
+        ctx.lineTo(sp.cx - 2.4, sp.y);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // Default crisp neon ring
+        ctx.beginPath();
+        ctx.ellipse(sp.cx, sp.y, r, r * 0.45, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = b.isCritical ? 4 : 3;
+        ctx.stroke();
+      }
 
       // Floating crisp +SCORE popup rising cleanly from the struck lane!
+      ctx.globalCompositeOperation = 'source-over';
       if (b.scoreText) {
         ctx.textAlign = 'center';
         ctx.font = `900 ${b.isCritical ? 15 : 13}px -apple-system, BlinkMacSystemFont, sans-serif`;
         ctx.fillStyle = b.color;
         ctx.fillText(b.scoreText, sp.cx, sp.y - 18 - p * 36);
       }
+      ctx.restore();
+    }
+
+    // 7. Combo Milestone / OVERDRIVE 2X Full-Stage Celebration Flash
+    if (!st.isLobby && this.stageFlash > 0.02) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const fg = ctx.createRadialGradient(cx, h * 0.36, 12, cx, h * 0.36, w * 0.85);
+      fg.addColorStop(0, this.stageFlashColor);
+      fg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = this.stageFlash * 0.36;
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = Math.min(1, this.stageFlash * 1.4);
+      ctx.textAlign = 'center';
+      ctx.font = '900 18px -apple-system, BlinkMacSystemFont, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(this.stageFlashLabel, cx, h * 0.25 - (1 - this.stageFlash) * 18);
+      ctx.restore();
+    }
+
+    // 8. Low-Life Crimson Heartbeat Tension Vignette (LIFE <= 35% -> high adrenaline!)
+    if (!st.isLobby && st.lifeRatio <= 0.35 && st.lifeRatio > 0) {
+      const danger = (0.35 - st.lifeRatio) / 0.35; // 0..1
+      const pulse = 0.55 + 0.45 * Math.sin(nowSec * 9.5);
+      ctx.save();
+      const vg = ctx.createRadialGradient(cx, h * 0.52, w * 0.28, cx, h * 0.52, h * 0.65);
+      vg.addColorStop(0, 'rgba(225, 29, 72, 0)');
+      vg.addColorStop(0.75, `rgba(225, 29, 72, ${(0.18 * danger * pulse).toFixed(3)})`);
+      vg.addColorStop(1, `rgba(244, 63, 94, ${(0.48 * danger * pulse).toFixed(3)})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, w, h);
       ctx.restore();
     }
   }
@@ -1081,25 +1485,29 @@ export class SekaiStageRenderer {
     nowSec: number,
     isNext = false
   ): void {
-    const pad = (x1 - x0) * 0.08;
+    const pad = (x1 - x0) * 0.11;
     const nx = x0 + pad;
-    const nw = Math.max(10, x1 - x0 - pad * 2);
-    const nh = Math.max(8, 16 * scale);
+    const nw = Math.max(12, x1 - x0 - pad * 2);
+    const nh = Math.max(9, 20 * scale);
     const ny = y - nh * 0.5;
-
-    if (isNext) {
-      ctx.fillStyle = '#071020';
-      ctx.fillRect(nx - 4, ny - 4, nw + 8, nh + 8);
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 2;
-      ctx.strokeRect(nx - 3, ny - 3, nw + 6, nh + 6);
-    }
+    const radius = Math.max(3, 6 * scale);
+    const slabDepth = Math.max(2.5, 5.5 * scale);
 
     let fillCol = mainColor;
-    if (noteSkin === 'holo_rainbow' && mainColor === '#38bdf8') {
+    if (noteSkin === 'holo_rainbow' && !isFlick && mainColor !== '#fde047') {
       const hue = Math.round((nowSec * 140 + y * 0.4) % 360);
-      fillCol = `hsl(${hue}, 92%, 62%)`;
+      fillCol = `hsl(${hue}, 92%, 64%)`;
     }
+
+    // 1. Glossy wet-floor color reflection pool directly beneath the 3D acrylic note
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.34 * scale + (isNext ? 0.14 : 0);
+    ctx.fillStyle = fillCol;
+    ctx.beginPath();
+    ctx.ellipse(nx + nw * 0.5, ny + nh + slabDepth * 0.9, nw * 0.58, Math.max(4, nh * 0.62), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     if (noteSkin === 'cyber_blade') {
       // Sharp angled hexagonal plasma blade note!
@@ -1119,28 +1527,49 @@ export class SekaiStageRenderer {
       ctx.stroke();
       ctx.fillStyle = coreColor;
       ctx.fillRect(nx + nw * 0.18, y - nh * 0.15, nw * 0.64, nh * 0.3);
-    } else if (noteSkin === 'crystal_glass') {
-      // Translucent faceted diamond-glass note with white specular glint!
-      ctx.save();
-      ctx.globalAlpha = 0.82;
-      ctx.fillStyle = fillCol;
-      ctx.fillRect(nx, ny, nw, nh);
-      ctx.globalAlpha = 0.95;
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1.2, 2.0 * scale);
-      ctx.strokeRect(nx, ny, nw, nh);
-      ctx.fillStyle = 'rgba(255,255,255,0.65)';
-      ctx.fillRect(nx + 2, ny + 1, nw - 4, Math.max(2, nh * 0.28));
-      ctx.restore();
     } else {
-      // Classic Neon / Holo Rainbow fast GPU rect
+      // 3D Frosted-Glass Translucent Glowing Acrylic Slab (exact match to concert stage reference!)
+      ctx.save();
+
+      // 3D extruded luminous front edge
       ctx.fillStyle = fillCol;
-      ctx.fillRect(nx, ny, nw, nh);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = Math.max(1, 1.6 * scale);
-      ctx.strokeRect(nx, ny, nw, nh);
+      ctx.globalAlpha = 0.92;
+      ctx.beginPath();
+      ctx.roundRect(nx, ny + slabDepth, nw, nh, radius);
+      ctx.fill();
+
+      // Frosted translucent top glass face
+      ctx.globalAlpha = noteSkin === 'crystal_glass' ? 0.48 : 0.62;
+      ctx.fillStyle = fillCol;
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, radius);
+      ctx.fill();
+
+      // Inner bright translucent glass highlight sheen
+      ctx.globalAlpha = 0.42;
       ctx.fillStyle = coreColor;
-      ctx.fillRect(nx + nw * 0.1, y - nh * 0.16, nw * 0.8, nh * 0.32);
+      ctx.beginPath();
+      ctx.roundRect(nx + 2.5, ny + 2, nw - 5, Math.max(3, nh * 0.46), Math.max(2, radius * 0.65));
+      ctx.fill();
+
+      // Outer glowing neon rim + crisp white-hot edge highlight
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = coreColor;
+      ctx.lineWidth = Math.max(1.4, (isNext ? 2.8 : 2.1) * scale);
+      ctx.beginPath();
+      ctx.roundRect(nx, ny, nw, nh, radius);
+      ctx.stroke();
+
+      // Luminous front bottom rim line
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = isNext ? 0.95 : 0.72;
+      ctx.lineWidth = Math.max(0.9, 1.35 * scale);
+      ctx.beginPath();
+      ctx.moveTo(nx + radius, ny + nh + slabDepth - 0.8);
+      ctx.lineTo(nx + nw - radius, ny + nh + slabDepth - 0.8);
+      ctx.stroke();
+
+      ctx.restore();
     }
 
     // Floating crisp upward Flick Chevron Arrow (Project SEKAI signature!)

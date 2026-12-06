@@ -3,16 +3,20 @@ import {
   BALL_SKINS,
   BUILTIN_TRACKS,
   GAME_CONFIG,
+  HIT_EFFECT_CATALOG,
   HIT_SOUND_PACKS,
   IAP_PRODUCTS,
   NOTE_SKINS,
+  PROFILE_TITLE_CATALOG,
   SEASON_PASS_TIERS,
   SHOP_ITEMS,
   STAGE_DECORS,
   WEEKLY_TOURNAMENT_TRACK_ID,
   type GameModeId,
+  type HitEffectId,
   type HitSoundPackId,
   type NoteSkinId,
+  type ProfileTitleId,
   type StageDecorId,
   type TrackSpec,
 } from '../config/gameConfig';
@@ -37,6 +41,8 @@ export interface HudCallbacks {
   onBuyOrToggleDecor: (decorId: StageDecorId) => string;
   onBuyOrEquipNoteSkin: (skinId: NoteSkinId) => string;
   onBuyOrEquipHitSound: (soundId: HitSoundPackId) => string;
+  onBuyOrEquipHitEffect: (effectId: HitEffectId) => string;
+  onBuyOrEquipTitle: (titleId: ProfileTitleId) => string;
   onClaimSeasonTier: (level: number, isPrem: boolean) => string;
   onBuyEmergencyOffer: () => Promise<void>;
   onReviveFree: () => void;
@@ -53,7 +59,7 @@ export class MobileHudOverlay {
   private selectedTrackId: string = BUILTIN_TRACKS[0].id;
   private activeModal: 'NONE' | 'SKIN' | 'SHOP' | 'PASS' | 'SETTINGS' | 'AUTH' | 'RANK' = 'NONE';
   private rankTab: 'TRACK' | 'TOTAL' = 'TRACK';
-  private decorTab: 'DECORS' | 'NOTES' | 'SOUNDS' = 'DECORS';
+  private decorTab: 'DECORS' | 'NOTES' | 'EFFECTS' | 'SOUNDS' = 'DECORS';
   private shopNotice = '';
   private judgeTimer = 0;
 
@@ -172,8 +178,30 @@ export class MobileHudOverlay {
       .nb-life-label { font-size: 10px; font-weight: 900; color: #34d399; text-align: right; margin: 5px 0 3px; }
       .nb-life-bar { height: 7px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(52,211,153,0.45); overflow: hidden; }
       .nb-life-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#38bdf8,#34d399); transition: width .18s ease-out, background .2s; }
-      .nb-judge { align-self: center; width: max-content; max-width: 100%; margin-inline: auto; padding-inline: 4px; text-align: center; box-sizing: border-box; white-space: nowrap; word-break: keep-all; font-size: clamp(14px, 4.8vw, 26px); line-height: 1.14; font-weight: 900; letter-spacing: 1px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
-      .nb-judge.show { opacity: 1; transform: scale(1) translateY(0); }
+      @keyframes nb-judge-pop-a {
+        0% { opacity: 0.4; transform: scale(1.42) translateY(8px) rotate(-1.5deg); filter: brightness(1.75) drop-shadow(0 0 18px currentColor); }
+        38% { opacity: 1; transform: scale(0.95) translateY(-3px) rotate(0.8deg); filter: brightness(1.25) drop-shadow(0 0 14px currentColor); }
+        68% { opacity: 1; transform: scale(1.05) translateY(0) rotate(0deg); filter: brightness(1.08) drop-shadow(0 0 10px currentColor); }
+        100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); filter: brightness(1) drop-shadow(0 0 8px currentColor); }
+      }
+      @keyframes nb-judge-pop-b {
+        0% { opacity: 0.4; transform: scale(1.42) translateY(8px) rotate(1.5deg); filter: brightness(1.75) drop-shadow(0 0 18px currentColor); }
+        38% { opacity: 1; transform: scale(0.95) translateY(-3px) rotate(-0.8deg); filter: brightness(1.25) drop-shadow(0 0 14px currentColor); }
+        68% { opacity: 1; transform: scale(1.05) translateY(0) rotate(0deg); filter: brightness(1.08) drop-shadow(0 0 10px currentColor); }
+        100% { opacity: 1; transform: scale(1) translateY(0) rotate(0deg); filter: brightness(1) drop-shadow(0 0 8px currentColor); }
+      }
+      @keyframes nb-judge-flare {
+        0% { opacity: 0.95; transform: translate(-50%, -50%) scaleX(0.35) scaleY(1.4); }
+        45% { opacity: 0.72; transform: translate(-50%, -50%) scaleX(1.35) scaleY(0.85); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scaleX(1.8) scaleY(0.3); }
+      }
+      .nb-judge { position: relative; align-self: center; width: max-content; max-width: 100%; margin-inline: auto; padding: 2px 14px; text-align: center; box-sizing: border-box; white-space: nowrap; word-break: keep-all; font-size: clamp(18px, 5.6vw, 30px); line-height: 1.12; font-weight: 900; font-style: italic; letter-spacing: 1.6px; opacity: 0; transform: scale(0.8); transition: opacity .16s ease-out; text-shadow: 0 0 12px #ffffff, 0 0 24px currentColor, 0 0 42px currentColor, 0 4px 12px rgba(0,0,0,0.95); -webkit-text-stroke: 0.6px rgba(255,255,255,0.65); pointer-events: none; will-change: transform, opacity, filter; }
+      .nb-judge::before { content: ''; position: absolute; left: 50%; top: 50%; width: 135%; height: 14px; border-radius: 999px; background: radial-gradient(ellipse at center, rgba(255,255,255,0.92) 0%, currentColor 38%, rgba(0,0,0,0) 76%); opacity: 0; pointer-events: none; z-index: -1; }
+      .nb-judge.show { opacity: 1; }
+      .nb-judge.pop-a { animation: nb-judge-pop-a 260ms cubic-bezier(.18, .92, .28, 1.15) forwards; }
+      .nb-judge.pop-b { animation: nb-judge-pop-b 260ms cubic-bezier(.18, .92, .28, 1.15) forwards; }
+      .nb-judge.pop-a::before, .nb-judge.pop-b::before { animation: nb-judge-flare 280ms ease-out forwards; }
+      .nb-judge.crit { font-size: clamp(20px, 6.2vw, 33px); letter-spacing: 2px; text-shadow: 0 0 14px #ffffff, 0 0 28px #fde047, 0 0 54px #f59e0b, 0 4px 14px rgba(0,0,0,0.96); }
       .nb-mode-pills { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
       .nb-ghost-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(168,85,247,0.28); border: 1px solid rgba(192,132,252,0.55); color: #f3e8ff; }
       .nb-speed-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(250,204,21,0.22); border: 1px solid rgba(250,204,21,0.6); color: #fef08a; }
@@ -409,13 +437,19 @@ export class MobileHudOverlay {
     });
   }
 
-  private showJudgePopup(text: string, color: string, lifetimeMs = 420): void {
+  private judgeToggle = false;
+
+  private showJudgePopup(text: string, color: string, lifetimeMs = 440): void {
     this.judgeEl.textContent = text;
     this.judgeEl.style.color = color;
-    this.judgeEl.classList.add('show');
+    this.judgeToggle = !this.judgeToggle;
+    const isCrit = text.includes('CRITICAL');
+    this.judgeEl.classList.remove('pop-a', 'pop-b', 'crit');
+    this.judgeEl.classList.add('show', this.judgeToggle ? 'pop-a' : 'pop-b');
+    if (isCrit) this.judgeEl.classList.add('crit');
     window.clearTimeout(this.judgeTimer);
     this.judgeTimer = window.setTimeout(() => {
-      this.judgeEl.classList.remove('show');
+      this.judgeEl.classList.remove('show', 'pop-a', 'pop-b', 'crit');
     }, lifetimeMs);
   }
 
@@ -524,8 +558,19 @@ export class MobileHudOverlay {
             )
             .join('')}
         </div>
-        <div class="nb-server-banner" id="nb-server-rank-banner">
-          <span>🌐 ${srv ? '서버 실시간' : '로컬'} 내 순위: <strong style="color:#fde047;">전체 #${myServerTotalRank}위</strong> <span style="color:#94a3b8;">/ ${totalPlayersCount}명</span></span>
+        <div class="nb-server-banner" id="nb-server-rank-banner" style="border-color:${
+          (PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle) || PROFILE_TITLE_CATALOG[0]).borderCss
+        };">
+          <span>🌐 ${srv ? '서버 실시간' : '로컬'} 내 순위: <strong style="color:#fde047;">전체 #${myServerTotalRank}위</strong> <span style="color:#94a3b8;">/ ${totalPlayersCount}명</span>${
+            save.equippedTitle !== 'none'
+              ? (() => {
+                  const tSpec = PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle);
+                  return tSpec
+                    ? ` <span style="padding:1px 6px;border-radius:999px;font-size:9px;font-weight:900;background:${tSpec.badgeBg};color:${tSpec.badgeColor};border:1px solid ${tSpec.borderCss};">${tSpec.label}</span>`
+                    : '';
+                })()
+              : ''
+          }</span>
           <span style="color:#38bdf8;">선택곡 #${displayMyRank}위 ▸</span>
         </div>
       </div>
@@ -854,20 +899,33 @@ export class MobileHudOverlay {
         <div style="display:flex;flex-direction:column;gap:5px;max-height:260px;overflow-y:auto;">
           ${rows
             .map(
-              (r) => `
-              <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:10px;font-size:12px;background:${
-                r.isMe ? 'rgba(56,189,248,0.24)' : 'rgba(30,41,59,0.65)'
-              };border:1px solid ${r.isMe ? '#38bdf8' : 'rgba(148,163,184,0.16)'};">
-                <div style="display:flex;align-items:center;gap:8px;">
+              (r) => {
+                const saveNow = this.storage.getSave();
+                const myTitle = r.isMe ? PROFILE_TITLE_CATALOG.find((t) => t.id === saveNow.equippedTitle) : null;
+                const rowBg = r.isMe
+                  ? myTitle && myTitle.id !== 'none'
+                    ? myTitle.badgeBg
+                    : 'rgba(56,189,248,0.24)'
+                  : 'rgba(30,41,59,0.65)';
+                const rowBorder = r.isMe ? myTitle?.borderCss || '#38bdf8' : 'rgba(148,163,184,0.16)';
+                const titleTag =
+                  r.isMe && myTitle && myTitle.id !== 'none'
+                    ? `<span style="font-size:9px;font-weight:900;padding:1px 5px;border-radius:999px;background:rgba(2,6,23,0.55);color:${myTitle.badgeColor};border:1px solid ${myTitle.borderCss};">${myTitle.label}</span>`
+                    : '';
+                return `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:10px;font-size:12px;background:${rowBg};border:1.5px solid ${rowBorder};">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                   <strong style="width:24px;color:${r.rank <= 3 ? '#facc15' : '#94a3b8'};">#${r.rank}</strong>
                   <span style="font-weight:${r.isMe ? '900' : '700'};color:${r.isMe ? '#fff' : '#cbd5e1'};">${r.name}</span>
+                  ${titleTag}
                 </div>
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span style="font-size:10px;font-weight:900;color:#a855f7;">${r.tier}</span>
                   <strong style="color:#38bdf8;">${r.score.toLocaleString()}</strong>
                 </div>
               </div>
-            `
+            `;
+              }
             )
             .join('')}
         </div>
@@ -933,7 +991,44 @@ export class MobileHudOverlay {
                  `;
                }).join('')}
              </div>`
-          : `<div style="font-size:11px;font-weight:800;color:#f472b6;">커스텀 타격음 팩 4종</div>
+          : this.decorTab === 'EFFECTS'
+            ? `<div style="font-size:11px;font-weight:800;color:#fde047;">✨ 판정 히트 이펙트 (타격 시 폭발 연출)</div>
+               <div style="display:flex;flex-direction:column;gap:6px;">
+                 ${HIT_EFFECT_CATALOG.map((ef) => {
+                   const owned = save.unlockedHitEffects.includes(ef.id);
+                   const eq = save.equippedHitEffect === ef.id;
+                   return `
+                     <div class="nb-shop-row ${eq ? 'vip' : ''}">
+                       <div>
+                         <div style="font-size:12px;font-weight:900;">${ef.icon} ${ef.name} ${ef.badge ? `<span class="nb-stage-tag" style="color:#fde047;">${ef.badge}</span>` : ''}</div>
+                         <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${ef.desc}</div>
+                       </div>
+                       <button class="nb-btn nb-buy-pill ${eq ? 'gold' : ''}" data-heffect="${ef.id}">
+                         ${eq ? '✅ 적용 중' : owned ? '적용하기' : `💎 ${ef.priceGems}`}
+                       </button>
+                     </div>
+                   `;
+                 }).join('')}
+               </div>
+               <div style="font-size:11px;font-weight:800;color:#f472b6;margin-top:8px;">👑 랭킹판 발광 칭호 & 프레임</div>
+               <div style="display:flex;flex-direction:column;gap:6px;">
+                 ${PROFILE_TITLE_CATALOG.map((tl) => {
+                   const owned = save.unlockedTitles.includes(tl.id);
+                   const eq = save.equippedTitle === tl.id;
+                   return `
+                     <div class="nb-shop-row ${eq ? 'vip' : ''}" style="border-color:${tl.borderCss};">
+                       <div>
+                         <div style="font-size:12px;font-weight:900;color:${tl.badgeColor};">${tl.label} ${tl.badge ? `<span class="nb-stage-tag" style="color:#fde047;">${tl.badge}</span>` : ''}</div>
+                         <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${tl.desc}</div>
+                       </div>
+                       <button class="nb-btn nb-buy-pill ${eq ? 'gold' : ''}" data-ptitle="${tl.id}">
+                         ${eq ? '✅ 장착 중' : owned ? '장착하기' : `💎 ${tl.priceGems}`}
+                       </button>
+                     </div>
+                   `;
+                 }).join('')}
+               </div>`
+            : `<div style="font-size:11px;font-weight:800;color:#f472b6;">커스텀 타격음 팩 4종</div>
              <div style="display:flex;flex-direction:column;gap:6px;">
                ${HIT_SOUND_PACKS.map((sp) => {
                  const owned = save.unlockedHitSounds.includes(sp.id);
@@ -975,10 +1070,11 @@ export class MobileHudOverlay {
           <h3>🎛️ 스테이지 & 스킨 꾸미기</h3>
           <span class="nb-pill">💎 ${save.gems}</span>
         </div>
-        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:5px;">
-          <button class="nb-btn nb-tab ${this.decorTab === 'DECORS' ? 'active' : ''}" id="nb-dtab-decors">🔊 주변(8)</button>
-          <button class="nb-btn nb-tab ${this.decorTab === 'NOTES' ? 'active' : ''}" id="nb-dtab-notes">💎 노트(4)</button>
-          <button class="nb-btn nb-tab ${this.decorTab === 'SOUNDS' ? 'active' : ''}" id="nb-dtab-sounds">🎹 키음/테마</button>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+          <button class="nb-btn nb-tab ${this.decorTab === 'DECORS' ? 'active' : ''}" id="nb-dtab-decors">🔊 주변</button>
+          <button class="nb-btn nb-tab ${this.decorTab === 'NOTES' ? 'active' : ''}" id="nb-dtab-notes">💎 노트</button>
+          <button class="nb-btn nb-tab ${this.decorTab === 'EFFECTS' ? 'active' : ''}" id="nb-dtab-effects">✨ 이펙트</button>
+          <button class="nb-btn nb-tab ${this.decorTab === 'SOUNDS' ? 'active' : ''}" id="nb-dtab-sounds">🎹 키음</button>
         </div>
         ${
           this.shopNotice
@@ -995,6 +1091,10 @@ export class MobileHudOverlay {
     });
     this.modalEl.querySelector('#nb-dtab-notes')!.addEventListener('click', () => {
       this.decorTab = 'NOTES';
+      this.renderSkinModal();
+    });
+    this.modalEl.querySelector('#nb-dtab-effects')!.addEventListener('click', () => {
+      this.decorTab = 'EFFECTS';
       this.renderSkinModal();
     });
     this.modalEl.querySelector('#nb-dtab-sounds')!.addEventListener('click', () => {
@@ -1016,6 +1116,18 @@ export class MobileHudOverlay {
     this.modalEl.querySelectorAll<HTMLButtonElement>('[data-hsound]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.shopNotice = this.cb.onBuyOrEquipHitSound(btn.dataset.hsound as HitSoundPackId);
+        this.renderSkinModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-heffect]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyOrEquipHitEffect(btn.dataset.heffect as HitEffectId);
+        this.renderSkinModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-ptitle]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyOrEquipTitle(btn.dataset.ptitle as ProfileTitleId);
         this.renderSkinModal();
       });
     });

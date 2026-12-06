@@ -73,6 +73,30 @@ export interface HitSoundPackSpec {
   readonly priceGems: number;
 }
 
+export type HitEffectId = 'neon_ring' | 'diamond_shard' | 'gold_fireworks' | 'holo_shockwave';
+
+export interface HitEffectSpec {
+  readonly id: HitEffectId;
+  readonly name: string;
+  readonly desc: string;
+  readonly icon: string;
+  readonly priceGems: number;
+  readonly badge?: string;
+}
+
+export type ProfileTitleId = 'none' | 'neon_rookie' | 'overdrive_master' | 'stage_king' | 'vip_legend';
+
+export interface ProfileTitleSpec {
+  readonly id: ProfileTitleId;
+  readonly label: string;
+  readonly desc: string;
+  readonly priceGems: number;
+  readonly borderCss: string;
+  readonly badgeBg: string;
+  readonly badgeColor: string;
+  readonly badge?: string;
+}
+
 export interface SeasonPassTier {
   readonly level: number;
   readonly xpRequired: number;
@@ -553,6 +577,64 @@ export const SEASON_PASS_TIERS: readonly SeasonPassTier[] = [
 ];
 
 export const WEEKLY_TOURNAMENT_TRACK_ID = 'st11_lyria_throttle';
+
+export const HIT_EFFECT_CATALOG: readonly HitEffectSpec[] = [
+  { id: 'neon_ring', name: '기본 네온 링', desc: '깔끔한 원형 펄스 링 (기본)', icon: '⭕', priceGems: 0 },
+  { id: 'diamond_shard', name: '다이아몬드 파편', desc: '타격 시 8방향 크리스탈 파편 폭발', icon: '💎', priceGems: 280, badge: '인기' },
+  { id: 'gold_fireworks', name: '골드 불꽃 폭발', desc: '콘서트 폭죽 스파크 + 황금 이중 링', icon: '🔥', priceGems: 380, badge: '화려함' },
+  { id: 'holo_shockwave', name: '홀로그램 충격파', desc: '무지개 프리즘 파동 + 십자 별빛 플레어', icon: '🌈', priceGems: 480, badge: 'VIP/시즌' },
+];
+
+export const PROFILE_TITLE_CATALOG: readonly ProfileTitleSpec[] = [
+  {
+    id: 'none',
+    label: '기본 플레이어',
+    desc: '기본 랭킹 프레임',
+    priceGems: 0,
+    borderCss: 'rgba(56,189,248,0.45)',
+    badgeBg: 'rgba(30,41,59,0.75)',
+    badgeColor: '#cbd5e1',
+  },
+  {
+    id: 'neon_rookie',
+    label: '⚡ PULSE ACE',
+    desc: '시안 네온 발광 랭킹 테두리',
+    priceGems: 180,
+    borderCss: '#22d3ee',
+    badgeBg: 'linear-gradient(90deg, rgba(34,211,238,0.28), rgba(56,189,248,0.18))',
+    badgeColor: '#67e8f9',
+  },
+  {
+    id: 'overdrive_master',
+    label: '🔥 OVERDRIVE',
+    desc: '골드-오렌지 불꽃 랭킹 프레임',
+    priceGems: 350,
+    borderCss: '#fbbf24',
+    badgeBg: 'linear-gradient(90deg, rgba(251,191,36,0.32), rgba(249,115,22,0.25))',
+    badgeColor: '#fde047',
+    badge: '인기',
+  },
+  {
+    id: 'stage_king',
+    label: '👑 STAGE KING',
+    desc: '홀로그램 레인보우 발광 칭호 · 시즌패스 포함',
+    priceGems: 550,
+    borderCss: '#f472b6',
+    badgeBg: 'linear-gradient(90deg, rgba(56,189,248,0.35), rgba(244,114,182,0.38), rgba(250,204,21,0.35))',
+    badgeColor: '#ffffff',
+    badge: '시즌 특전',
+  },
+  {
+    id: 'vip_legend',
+    label: '💎 VIP LEGEND',
+    desc: 'VIP 전용 로열 골드-다이아몬드 프레임',
+    priceGems: 900,
+    borderCss: '#fde047',
+    badgeBg: 'linear-gradient(90deg, rgba(250,204,21,0.42), rgba(168,85,247,0.38))',
+    badgeColor: '#fef9c3',
+    badge: 'VIP 전용',
+  },
+];
 
 export const BALL_SKINS: readonly SkinSpec[] = [
   { id: 'cyber_core', name: '사이버 제트 X-1', color: 0x38bdf8, emissive: 0x0284c7, priceGems: 0, style: 'jet' },

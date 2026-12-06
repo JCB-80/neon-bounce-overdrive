@@ -1,8 +1,10 @@
 import {
   GAME_CONFIG,
   SEASON_PASS_TIERS,
+  type HitEffectId,
   type HitSoundPackId,
   type NoteSkinId,
+  type ProfileTitleId,
   type StageDecorId,
 } from '../config/gameConfig';
 import type { GhostSample } from '../modes/GhostRaceMode';
@@ -27,6 +29,10 @@ export interface PlayerSaveData {
   unlockedNoteSkins: NoteSkinId[];
   equippedHitSound: HitSoundPackId;
   unlockedHitSounds: HitSoundPackId[];
+  equippedHitEffect: HitEffectId;
+  unlockedHitEffects: HitEffectId[];
+  equippedTitle: ProfileTitleId;
+  unlockedTitles: ProfileTitleId[];
   unlockedDecors: StageDecorId[];
   equippedDecors: StageDecorId[];
   syncOffsetSec: number;
@@ -75,6 +81,10 @@ export class OfflineStorage {
           unlockedNoteSkins: Array.isArray(parsed.unlockedNoteSkins) ? parsed.unlockedNoteSkins : ['classic_neon'],
           equippedHitSound: (parsed.equippedHitSound as HitSoundPackId) || 'piano_soft',
           unlockedHitSounds: Array.isArray(parsed.unlockedHitSounds) ? parsed.unlockedHitSounds : ['piano_soft'],
+          equippedHitEffect: (parsed.equippedHitEffect as HitEffectId) || 'neon_ring',
+          unlockedHitEffects: Array.isArray(parsed.unlockedHitEffects) ? parsed.unlockedHitEffects : ['neon_ring'],
+          equippedTitle: (parsed.equippedTitle as ProfileTitleId) || 'none',
+          unlockedTitles: Array.isArray(parsed.unlockedTitles) ? parsed.unlockedTitles : ['none'],
           unlockedDecors: Array.isArray(parsed.unlockedDecors) ? parsed.unlockedDecors : [],
           equippedDecors: Array.isArray(parsed.equippedDecors) ? parsed.equippedDecors : [],
           syncOffsetSec: typeof parsed.syncOffsetSec === 'number' ? parsed.syncOffsetSec : 0,
@@ -110,6 +120,10 @@ export class OfflineStorage {
       unlockedNoteSkins: ['classic_neon'],
       equippedHitSound: 'piano_soft',
       unlockedHitSounds: ['piano_soft'],
+      equippedHitEffect: 'neon_ring',
+      unlockedHitEffects: ['neon_ring'],
+      equippedTitle: 'none',
+      unlockedTitles: ['none'],
       unlockedDecors: [],
       equippedDecors: [],
       syncOffsetSec: 0,
@@ -161,18 +175,34 @@ export class OfflineStorage {
     }
     this.data.equippedSkin = 'vip_solaris';
     this.unlockAndEquipDecors(['woofer_speaker', 'club_spotlights']);
+    if (!this.data.unlockedHitEffects.includes('holo_shockwave')) {
+      this.data.unlockedHitEffects.push('holo_shockwave');
+    }
+    this.data.equippedHitEffect = 'holo_shockwave';
+    if (!this.data.unlockedTitles.includes('vip_legend')) {
+      this.data.unlockedTitles.push('vip_legend');
+    }
+    this.data.equippedTitle = 'vip_legend';
     this.persist();
   }
 
   activateConcertPack(bonusGems = 200): void {
     this.data.gems += bonusGems;
     this.unlockAndEquipDecors(['woofer_speaker', 'club_spotlights', 'side_equalizer']);
+    if (!this.data.unlockedHitEffects.includes('gold_fireworks')) {
+      this.data.unlockedHitEffects.push('gold_fireworks');
+    }
+    this.data.equippedHitEffect = 'gold_fireworks';
     this.persist();
   }
 
   activateSeasonPass(bonusGems = 100): void {
     this.data.seasonPassPremium = true;
     this.data.gems += bonusGems;
+    if (!this.data.unlockedTitles.includes('stage_king')) {
+      this.data.unlockedTitles.push('stage_king');
+    }
+    this.data.equippedTitle = 'stage_king';
     this.persist();
   }
 
@@ -254,6 +284,34 @@ export class OfflineStorage {
     this.data.equippedHitSound = id;
     this.persist();
     return { ok: true, msg: '타격음 팩 구매 & 적용 완료!' };
+  }
+
+  buyOrEquipHitEffect(id: HitEffectId, priceGems: number): { ok: boolean; msg: string } {
+    if (this.data.unlockedHitEffects.includes(id)) {
+      this.data.equippedHitEffect = id;
+      this.persist();
+      return { ok: true, msg: '히트 이펙트를 적용했습니다!' };
+    }
+    if (this.data.gems < priceGems) return { ok: false, msg: `젬이 부족합니다! (필요: 💎 ${priceGems})` };
+    this.data.gems -= priceGems;
+    this.data.unlockedHitEffects.push(id);
+    this.data.equippedHitEffect = id;
+    this.persist();
+    return { ok: true, msg: '히트 이펙트 구매 & 적용 완료!' };
+  }
+
+  buyOrEquipTitle(id: ProfileTitleId, priceGems: number): { ok: boolean; msg: string } {
+    if (this.data.unlockedTitles.includes(id)) {
+      this.data.equippedTitle = id;
+      this.persist();
+      return { ok: true, msg: '랭킹 칭호 프레임을 적용했습니다!' };
+    }
+    if (this.data.gems < priceGems) return { ok: false, msg: `젬이 부족합니다! (필요: 💎 ${priceGems})` };
+    this.data.gems -= priceGems;
+    this.data.unlockedTitles.push(id);
+    this.data.equippedTitle = id;
+    this.persist();
+    return { ok: true, msg: '랭킹 칭호 프레임 구매 & 적용 완료!' };
   }
 
   private unlockAndEquipDecors(ids: StageDecorId[]): void {
