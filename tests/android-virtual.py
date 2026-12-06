@@ -138,7 +138,14 @@ def main() -> None:
         device('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable', check=False)
         device('shell', 'svc', 'wifi', 'disable', check=False)
         device('shell', 'svc', 'data', 'disable', check=False)
-        result['airplaneMode'] = device('shell', 'settings', 'get', 'global', 'airplane_mode_on', check=False).strip()
+        for _ in range(20):
+            result['airplaneMode'] = device('shell', 'settings', 'get', 'global', 'airplane_mode_on', check=False).strip()
+            result['wifiEnabled'] = device('shell', 'settings', 'get', 'global', 'wifi_on', check=False).strip()
+            if result['airplaneMode'] == '1' and result['wifiEnabled'] == '0':
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError('Could not confirm that the test emulator is offline; refusing to start the app')
         device('shell', 'wm', 'size', '1080x2340')
         device('shell', 'wm', 'density', '480')
         result['install'] = device('install', '-r', str(APK), timeout=120)
