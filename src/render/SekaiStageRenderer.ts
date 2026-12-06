@@ -44,6 +44,7 @@ export interface SekaiRenderState {
   noteSkin: NoteSkinId;
   hitEffect: HitEffectId;
   lifeRatio: number; // 0..1 (for low-life crimson tension vignette)
+  stageNo: number; // 1..20 for distinct stage-tier concert atmospheres
   accentHex: number;
   secondaryHex: number;
   equippedDecors: readonly StageDecorId[];
@@ -432,19 +433,41 @@ export class SekaiStageRenderer {
       const destH = h * 0.395;
       ctx.drawImage(this.stageBgImg, 0, srcY, iw, srcH, 0, 0, w, destH);
 
-      // Subtle beat-reactive additive concert stage glow over silk wave & overhead lamps
-      if (this.beatPulse > 0.02 || st.feverActive) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const sg = ctx.createRadialGradient(w * 0.5, destH * 0.62, 10, w * 0.5, destH * 0.62, w * 0.56);
-        sg.addColorStop(0, st.feverActive ? 'rgba(250, 204, 21, 0.24)' : 'rgba(56, 189, 248, 0.22)');
-        sg.addColorStop(0.55, 'rgba(139, 92, 246, 0.12)');
-        sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-        ctx.globalAlpha = Math.min(1, 0.28 + this.beatPulse * 0.72);
-        ctx.fillStyle = sg;
-        ctx.fillRect(0, 0, w, destH * 1.15);
-        ctx.restore();
+      // Stage-Tier Vibrant Concert Atmosphere Wash (4 distinct joyful moods across ST.01~20!)
+      const tier = st.stageNo >= 16 ? 3 : st.stageNo >= 11 ? 2 : st.stageNo >= 6 ? 1 : 0;
+      const tierPalette: readonly [string, string, readonly string[]][] = [
+        ['rgba(45, 212, 191, 0.24)', 'rgba(244, 114, 182, 0.22)', ['#2dd4bf', '#f472b6', '#fde047', '#38bdf8']], // ST.01~05: Sunset Festival
+        ['rgba(56, 189, 248, 0.24)', 'rgba(139, 92, 246, 0.24)', ['#38bdf8', '#a78bfa', '#67e8f9', '#f472b6']], // ST.06~10: Electric Club
+        ['rgba(236, 72, 153, 0.26)', 'rgba(34, 211, 238, 0.22)', ['#f472b6', '#22d3ee', '#c084fc', '#fde047']], // ST.11~15: Cyber Overdrive
+        ['rgba(245, 158, 11, 0.28)', 'rgba(225, 29, 72, 0.24)', ['#fde047', '#fb7185', '#f97316', '#ffffff']], // ST.16~20: Golden Boss Stadium
+      ];
+      const [colA, colB, bokehCols] = tierPalette[tier];
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const sg = ctx.createRadialGradient(w * 0.5, destH * 0.58, 10, w * 0.5, destH * 0.58, w * 0.68);
+      sg.addColorStop(0, st.feverActive ? 'rgba(250, 204, 21, 0.34)' : colA);
+      sg.addColorStop(0.55, colB);
+      sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.globalAlpha = Math.min(1, 0.45 + this.beatPulse * 0.55);
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, w, destH * 1.18);
+
+      // Joyful floating festival bokeh orbs & sparkling motes drifting upward in the concert sky!
+      const moteCount = st.feverActive ? 18 : 12;
+      for (let m = 0; m < moteCount; m++) {
+        const speed = 0.08 + (m % 4) * 0.035 + (st.feverActive ? 0.06 : 0);
+        const prog = (nowSec * speed + m * 0.29) % 1;
+        const mx = w * (0.06 + ((m * 0.6180339) % 0.88)) + Math.sin(nowSec * 1.8 + m) * 14;
+        const my = destH * (1.02 - prog * 0.96);
+        const mr = (2.4 + (m % 3) * 1.8) * (1 + this.beatPulse * 0.35);
+        ctx.fillStyle = bokehCols[m % bokehCols.length];
+        ctx.globalAlpha = Math.sin(prog * Math.PI) * (0.34 + this.beatPulse * 0.28);
+        ctx.beginPath();
+        ctx.arc(mx, my, mr, 0, Math.PI * 2);
+        ctx.fill();
       }
+      ctx.restore();
 
       // Smooth vignette blend from stage riser into glossy arena floor
       const fadeGrad = ctx.createLinearGradient(0, destH * 0.76, 0, destH + h * 0.08);
