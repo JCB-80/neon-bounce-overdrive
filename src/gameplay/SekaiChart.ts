@@ -55,9 +55,24 @@ export function generateSekaiChartFromAudio(
   seed: number,
   stageNo = 1
 ): SekaiNote[] {
-  const sr = buffer.sampleRate;
-  const ch0 = buffer.getChannelData(0);
-  const ch1 = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : ch0;
+  const sourceRate = buffer.sampleRate;
+  // Analyse the first track on the same sample grid across common device rates.
+  // This changes chart analysis only; the AudioBuffer used for playback is untouched.
+  const sr = stageNo === 1 && sourceRate >= 32000 ? 44100 : sourceRate;
+  const resample = (source: Float32Array): Float32Array => {
+    if (sr === sourceRate) return source;
+    const out = new Float32Array(Math.round(source.length * sr / sourceRate));
+    const last = source.length - 1;
+    for (let i = 0; i < out.length; i++) {
+      const pos = i * sourceRate / sr;
+      const left = Math.min(last, Math.floor(pos));
+      const fraction = pos - left;
+      out[i] = source[left] + (source[Math.min(last, left + 1)] - source[left]) * fraction;
+    }
+    return out;
+  };
+  const ch0 = resample(buffer.getChannelData(0));
+  const ch1 = buffer.numberOfChannels > 1 ? resample(buffer.getChannelData(1)) : ch0;
   const len = ch0.length;
 
   const frameSize = 1024;
@@ -155,6 +170,7 @@ export function generateSekaiChartFromAudio(
 
   let beatIndex = 0;
   while (tCursor < buffer.duration - 0.85) {
+    const isFirstStageLesson = stageNo === 1 && beatIndex < 6;
     const fi = Math.min(numFrames - 2, Math.max(2, Math.round(tCursor / frameDur)));
     const isDrop = rmsArr[fi] > meanRms * 1.22;
     const isStrongKick = kickOnset[fi] > 0 && lowE[fi] > lowE[Math.max(0, fi - 2)] * 1.15;
@@ -171,7 +187,9 @@ export function generateSekaiChartFromAudio(
       // 2-Button Simultaneous Chords across ALL 20 levels (progressively denser from LV.1 to LV.20!)
       let chordSize = 1;
       const twoChordEvery = stageNo >= 16 ? 3 : stageNo >= 11 ? 4 : stageNo >= 6 ? 5 : 8;
-      if (stageNo >= 15 && isDrop && beatIndex % 8 === 0 && freeLanes.length === 3) {
+      if (isFirstStageLesson) {
+        chordSize = 1;
+      } else if (stageNo >= 15 && isDrop && beatIndex % 8 === 0 && freeLanes.length === 3) {
         chordSize = 3; // 3-finger simultaneous power chord on LV.15~20!
       } else if (beatIndex > 2 && beatIndex % twoChordEvery === 0 && freeLanes.length >= 2) {
         chordSize = 2; // 2-button simultaneous chord!
@@ -179,7 +197,10 @@ export function generateSekaiChartFromAudio(
 
       // Choose lanes cleanly
       const chosen: Array<0 | 1 | 2> = [];
-      if (chordSize === 3) {
+      if (isFirstStageLesson) {
+        const opening: readonly (0 | 1 | 2)[] = [0, 1, 2, 1, 0, 1];
+        chosen.push(opening[beatIndex]);
+      } else if (chordSize === 3) {
         chosen.push(0, 1, 2);
       } else if (chordSize === 2) {
         // Classic 2-finger outer (0+2) or adjacent (0+1 / 1+2)
@@ -187,6 +208,12 @@ export function generateSekaiChartFromAudio(
           beatIndex % 3 === 0 ? [0, 2] : beatIndex % 3 === 1 ? [0, 1] : [1, 2];
         for (const l of pair) if (freeLanes.includes(l)) chosen.push(l);
         if (chosen.length === 0) chosen.push(freeLanes[0]);
+      } else if (stageNo === 1) {
+        // Short, readable motifs keep the opening track consistent across audio devices.
+        const motifs: readonly (readonly (0 | 1 | 2)[])[] = [[0, 1, 2, 1], [2, 1, 0, 1], [0, 1, 0, 1, 2, 1]];
+        const motif = motifs[Math.floor((beatIndex - 6) / 8) % motifs.length];
+        const want = motif[(beatIndex - 6) % motif.length];
+        chosen.push(freeLanes.includes(want) ? want : freeLanes[0]);
       } else {
         // Ergonomic Index-Middle-Ring (검지·중지·약지) rolling patterns & melody tracking!
         // Avoid tiring Ring-finger (lane 2) consecutive jackhammers; favor smooth 0->1->2 / 2->1->0 trills.
@@ -205,12 +232,12 @@ export function generateSekaiChartFromAudio(
         let kind: SekaiNoteKind = 'TAP';
         let endTimeSec = tCursor;
 
-        if (chordSize === 1 && isSustained && beatIndex % 7 === 3 && tCursor + beatSec * 2.2 < buffer.duration - 0.8) {
+        if (!isFirstStageLesson && chordSize === 1 && isSustained && beatIndex % 7 === 3 && tCursor + beatSec * 2.2 < buffer.duration - 0.8) {
           kind = 'HOLD';
           endTimeSec = tCursor + beatSec * (difficulty === 'EASY' ? 1.5 : 2.0);
           laneBusyUntil[lane] = endTimeSec;
         } else if (
-          difficulty !== 'EASY' &&
+          !isFirstStageLesson && difficulty !== 'EASY' &&
           (isHighAccent || beatIndex % 6 === 5) &&
           beatIndex % 5 === 0
         ) {
@@ -245,5 +272,65 @@ export function generateSekaiChartFromAudio(
     tCursor += beatSec * (useHalfBeat ? 0.5 : 1.0);
   }
 
-  return notes;
+  if (stageNo !== 1 || notes.length < 8) return notes;
+
+  // In the first song, reshape a few existing single taps into short echo pairs
+  // only when a melody-rich phrase also has a real offbeat accent. The number of
+  // scored notes and all timing grades stay unchanged.
+  const lowPrefix = new Float64Array(numFrames + 1);
+  const midPrefix = new Float64Array(numFrames + 1);
+  const highPrefix = new Float64Array(numFrames + 1);
+  for (let i = 0; i < numFrames; i++) {
+    lowPrefix[i + 1] = lowPrefix[i] + lowE[i];
+    midPrefix[i + 1] = midPrefix[i] + midE[i];
+    highPrefix[i + 1] = highPrefix[i] + hiE[i];
+  }
+  const totalMidShare = midPrefix[numFrames] /
+    Math.max(1e-8, lowPrefix[numFrames] + midPrefix[numFrames] + highPrefix[numFrames]);
+  const phraseSec = beatSec * 4;
+  const firstTime = notes[0].timeSec;
+  const melodyRichAt = (time: number): boolean => {
+    const phrase = Math.max(0, Math.floor((time - firstTime) / phraseSec));
+    const begin = Math.max(0, Math.floor((firstTime + phrase * phraseSec) / frameDur));
+    const end = Math.min(numFrames, Math.ceil((firstTime + (phrase + 1) * phraseSec) / frameDur));
+    const low = lowPrefix[end] - lowPrefix[begin];
+    const mid = midPrefix[end] - midPrefix[begin];
+    const high = highPrefix[end] - highPrefix[begin];
+    return mid / Math.max(1e-8, low + mid + high) > totalMidShare + 0.006;
+  };
+  const hasOffbeatAccent = (time: number): boolean => {
+    // The energy frame covers 1024 samples; compare its centre to the target.
+    const center = Math.round((time - frameSize / (2 * sr)) / frameDur);
+    const radius = Math.max(1, Math.floor(0.045 / frameDur));
+    const rise = (i: number): number => Math.max(0, midE[i] - midE[i - 1]) + Math.max(0, hiE[i] - hiE[i - 1]);
+    let peakRise = 0;
+    for (let i = Math.max(1, center - radius); i <= Math.min(numFrames - 1, center + radius); i++) {
+      peakRise = Math.max(peakRise, rise(i));
+    }
+    const from = Math.max(1, Math.floor((time - 0.24) / frameDur));
+    const to = Math.max(from + 1, Math.min(numFrames, Math.floor((time - 0.10) / frameDur)));
+    let earlierRise = 0;
+    for (let i = from; i < to; i++) earlierRise += rise(i);
+    return peakRise > (earlierRise / (to - from)) * 1.4 && peakRise > 1e-8;
+  };
+
+  const result = notes.slice();
+  let lastEcho = -Infinity;
+  for (let i = 1; i < notes.length; i++) {
+    const note = notes[i];
+    const previous = result[i - 1];
+    if (note.timeSec < buffer.duration * 0.5 || note.kind !== 'TAP' || note.chordCount !== 1 ||
+        previous.kind !== 'TAP' || previous.chordCount !== 1 || !melodyRichAt(note.timeSec)) continue;
+    const gap = note.timeSec - previous.timeSec;
+    if (gap < 0.4 || gap > beatSec * 1.1 || note.timeSec - lastEcho < phraseSec) continue;
+    const echoTime = previous.timeSec + gap * 0.5;
+    if (!hasOffbeatAccent(echoTime)) continue;
+    const safe = ([0, 1, 2] as const).filter((lane) => lane !== previous.lane && !notes.some((hold) =>
+      hold.kind === 'HOLD' && hold.lane === lane && hold.timeSec < echoTime && hold.endTimeSec + 0.14 > echoTime));
+    if (!safe.length) continue;
+    const lane = safe.includes(note.lane) ? note.lane : safe[0];
+    result[i] = { ...note, lane, timeSec: echoTime, endTimeSec: echoTime, lastTickSec: echoTime };
+    lastEcho = echoTime;
+  }
+  return result;
 }

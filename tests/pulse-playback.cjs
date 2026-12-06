@@ -11,6 +11,7 @@ const { chromium } = require(process.env.NEON_PLAYWRIGHT_MODULE || 'I:/Projects/
 const phase = process.env.NEON_QA_PHASE;
 assert(['before', 'after'].includes(phase), 'NEON_QA_PHASE must be before or after');
 const reasonCheck = process.env.NEON_QA_REQUIRE_REASON === '1';
+const laneLabelCheck = process.env.NEON_QA_REQUIRE_LANE_LABELS === '1';
 const runName = phase === 'before' && reasonCheck ? 'before-reason-check'
   : phase === 'after' && process.env.NEON_QA_VARIANT === 'final' ? 'after-final' : phase;
 const outputRoot = process.env.NEON_QA_OUTPUT_ROOT || 'F:/ChatGPT_Work/2026-10-28/neon-bounce-pulse-20261206';
@@ -52,6 +53,26 @@ async function main() {
         reducedMotion: 'reduce',
       });
       const page = await context.newPage();
+      if (laneLabelCheck) await page.addInitScript(() => {
+        window.__laneLabelPositions = {};
+        const original = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text, x, y, ...rest) {
+          const key = String(text).match(/ · ([JKL])$/)?.[1];
+          if (this.canvas.id === 'gl-canvas' && key) {
+            const transform = this.getTransform();
+            const sx = this.canvas.clientWidth / this.canvas.width;
+            const sy = this.canvas.clientHeight / this.canvas.height;
+            const metric = this.measureText(String(text));
+            window.__laneLabelPositions[key] = {
+              x: (transform.a * x + transform.c * y + transform.e) * sx,
+              y: (transform.b * x + transform.d * y + transform.f) * sy,
+              width: this.canvas.clientWidth, height: this.canvas.clientHeight,
+              ascent: metric.actualBoundingBoxAscent, descent: metric.actualBoundingBoxDescent,
+            };
+          }
+          return original.call(this, text, x, y, ...rest);
+        };
+      });
       page.on('pageerror', (error) => result.errors.push(String(error)));
       await page.route('**/*', async (route) => {
         const url = new URL(route.request().url());
@@ -128,6 +149,14 @@ async function main() {
       await page.locator('#nb-play-btn').click();
       await page.locator('.nb-ingame:not(.nb-hidden)').waitFor({ state: 'visible', timeout: 60000 });
       await capture('start');
+      if (laneLabelCheck) {
+        await page.waitForFunction(() => Object.keys(window.__laneLabelPositions).length === 3, null, { timeout: 10000 });
+        result.laneLabels = await page.evaluate(() => window.__laneLabelPositions);
+        for (const [key, label] of Object.entries(result.laneLabels)) {
+          assert(label.x >= 0 && label.x <= label.width && label.y + label.descent <= label.height,
+            `${key} lane label is outside the visible canvas: ${JSON.stringify(label)}`);
+        }
+      }
       try {
         await page.waitForFunction(() => document.querySelector('#nb-judge').textContent.includes('방어'), null, { timeout: 12000 });
         await capture('shield');

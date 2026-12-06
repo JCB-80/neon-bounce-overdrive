@@ -1,0 +1,20 @@
+// Applies only to the isolated local QA build. The published signing config is never used.
+gradle.beforeProject { project ->
+    if (project.name != 'app') return
+    project.plugins.withId('com.android.application') {
+        def android = project.extensions.getByName('android')
+        def testKeystore = System.getenv('NEON_QA_KEYSTORE')
+        def testPassword = System.getenv('NEON_QA_KEYPASS')
+        if (!testKeystore || !testPassword) throw new GradleException('Missing isolated QA signing configuration')
+        android.signingConfigs.getByName('debug') {
+            storeFile = project.file(testKeystore)
+            storePassword = testPassword
+            keyAlias = 'neon-qa'
+            keyPassword = testPassword
+        }
+        android.buildTypes.getByName('debug') {
+            applicationIdSuffix = '.qa'
+            versionNameSuffix = '-qa'
+        }
+    }
+}

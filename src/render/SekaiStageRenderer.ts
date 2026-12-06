@@ -347,6 +347,17 @@ export class SekaiStageRenderer {
     const w = this.width;
     const h = this.height;
     const nowSec = performance.now() * 0.001;
+    const approachSec = Math.max(0.45, Math.min(1.25, 6.8 / Math.max(5.5, st.noteSpeed)));
+    const nextLanes: [boolean, boolean, boolean] = [false, false, false];
+    let nextTime = -1;
+    if (!st.isLobby) {
+      for (const note of st.notes) {
+        if (note.hit || note.missed || note.timeSec < st.songTimeSec - 0.155) continue;
+        if (nextTime < 0) nextTime = note.timeSec;
+        if (Math.abs(note.timeSec - nextTime) >= 0.002) break;
+        nextLanes[note.lane] = true;
+      }
+    }
 
     this.beatPulse = Math.max(0, this.beatPulse - dtSec * 3.8);
     for (let i = 0; i < 3; i++) {
@@ -891,22 +902,24 @@ export class SekaiStageRenderer {
 
     // Ergonomic 3-finger touch zone labels (검지 · 중지 · 약지 / PC: J · K · L)
     if (!st.isLobby) {
-      const labels = ['검지 · J', '중지 · K', '약지 · L'];
+      const labels = ['왼쪽 · J', '가운데 · K', '오른쪽 · L'];
       ctx.font = '800 12px -apple-system, BlinkMacSystemFont, sans-serif';
       ctx.textAlign = 'center';
       for (let lane = 0 as 0 | 1 | 2; lane < 3; lane = (lane + 1) as 0 | 1 | 2) {
-        const sp = this.laneSpanAt(-0.08, lane);
+        // A small negative depth puts the pads below the judgment line, inside the viewport.
+        const sp = this.laneSpanAt(-0.01, lane);
         // Subtle ergonomic finger rest pad indicator (Middle finger slightly higher arc!)
         const arcOffset = lane === 1 ? -4 : 3;
-        ctx.fillStyle = st.heldLanes[lane] ? 'rgba(56, 189, 248, 0.25)' : 'rgba(15, 23, 42, 0.55)';
-        ctx.strokeStyle = st.heldLanes[lane] ? '#7dd3fc' : 'rgba(148, 163, 184, 0.28)';
+        const cue = nextLanes[lane] && nextTime - st.songTimeSec <= approachSec;
+        ctx.fillStyle = st.heldLanes[lane] ? 'rgba(56, 189, 248, 0.25)' : cue ? 'rgba(56, 189, 248, 0.15)' : 'rgba(15, 23, 42, 0.55)';
+        ctx.strokeStyle = st.heldLanes[lane] || cue ? '#7dd3fc' : 'rgba(148, 163, 184, 0.28)';
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.roundRect(sp.x0 + 8, sp.y - 2 + arcOffset, sp.x1 - sp.x0 - 16, 28, 8);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = st.heldLanes[lane] ? '#ffffff' : 'rgba(203, 213, 225, 0.72)';
+        ctx.fillStyle = st.heldLanes[lane] || cue ? '#ffffff' : 'rgba(203, 213, 225, 0.72)';
         ctx.fillText(labels[lane], sp.cx, sp.y + 16 + arcOffset);
       }
     }
@@ -936,7 +949,6 @@ export class SekaiStageRenderer {
     // 5. Render Notes (Approach window based on Note Speed: 6.0 ~ 12.0)
     if (!st.isLobby && st.notes.length > 0) {
       // approachSec: at speed 9.5 -> ~0.72s visible flight time; speed 6.0 -> 1.15s; speed 12.0 -> 0.52s
-      const approachSec = Math.max(0.45, Math.min(1.25, 6.8 / Math.max(5.5, st.noteSpeed)));
 
       // Pass A: Emerald Translucent HOLD Ribbons
       for (const n of st.notes) {
@@ -1006,9 +1018,6 @@ export class SekaiStageRenderer {
       }
 
       // Give the next pending note or chord a high-contrast outline without changing its timing.
-      const nextNote = st.notes.find((n) => !n.hit && !n.missed && n.timeSec >= st.songTimeSec - 0.155);
-      const nextTime = nextNote?.timeSec ?? -1;
-
       // Pass C: Individual Crisp Beveled Notes (Tap / Critical Gold / Pink Flick / Hold Head)
       for (const n of st.notes) {
         if (n.hit || n.missed) continue;

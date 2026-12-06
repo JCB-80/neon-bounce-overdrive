@@ -357,7 +357,8 @@ export class MobileHudOverlay {
 
       this.audioUnlockBtn.classList.toggle('nb-hidden', !u.audioSuspended);
 
-      if (u.progress > 0.08) {
+      const hintUntil = this.selectedTrackId === 'st01_funky_overdrive' ? 0.20 : 0.08;
+      if (u.progress > hintUntil) {
         this.swipeHintEl.style.opacity = '0';
       } else {
         this.swipeHintEl.style.opacity = '1';
@@ -423,6 +424,11 @@ export class MobileHudOverlay {
     this.ingameEl.classList.toggle('nb-hidden', state !== 'PLAYING' && state !== 'FEVER');
     this.reviveEl.classList.toggle('nb-hidden', state !== 'REVIVE_PROMPT');
     this.resultEl.classList.toggle('nb-hidden', state !== 'RESULT');
+    if (state === 'PLAYING') {
+      this.swipeHintEl.innerHTML = this.selectedTrackId === 'st01_funky_overdrive'
+        ? '<strong>노트가 흰 선에 닿으면 같은 칸을 눌러요</strong><small>왼쪽 → 가운데 → 오른쪽부터 한 칸씩 연습</small>'
+        : '<strong>노트가 흰 선에 닿으면 같은 칸을 누르세요</strong><small>연결된 노트는 동시에 · 긴 노트는 계속 누르기 · 화살표는 밀기</small>';
+    }
     if (state === 'LOBBY') {
       this.renderLobby();
     }
