@@ -1005,20 +1005,25 @@ export class SekaiStageRenderer {
         i = j - 1;
       }
 
+      // Give the next pending note or chord a high-contrast outline without changing its timing.
+      const nextNote = st.notes.find((n) => !n.hit && !n.missed && n.timeSec >= st.songTimeSec - 0.155);
+      const nextTime = nextNote?.timeSec ?? -1;
+
       // Pass C: Individual Crisp Beveled Notes (Tap / Critical Gold / Pink Flick / Hold Head)
       for (const n of st.notes) {
         if (n.hit || n.missed) continue;
         const d = (n.timeSec - st.songTimeSec) / approachSec;
         if (d < -0.12 || d > 1.0) continue;
         const sp = this.laneSpanAt(d, n.lane);
+        const isNext = Math.abs(n.timeSec - nextTime) < 0.002;
         if (n.kind === 'CRITICAL') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#facc15', '#fef9c3', false, st.noteSkin, nowSec);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#facc15', '#fef9c3', false, st.noteSkin, nowSec, isNext);
         } else if (n.kind === 'FLICK') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#fb7185', '#ffe4e6', true, st.noteSkin, nowSec);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#fb7185', '#ffe4e6', true, st.noteSkin, nowSec, isNext);
         } else if (n.kind === 'HOLD') {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#10b981', '#d1fae5', false, st.noteSkin, nowSec);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#10b981', '#d1fae5', false, st.noteSkin, nowSec, isNext);
         } else {
-          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#38bdf8', '#e0f2fe', false, st.noteSkin, nowSec);
+          this.drawNoteBar(ctx, sp.x0, sp.x1, sp.y, sp.scale, '#38bdf8', '#e0f2fe', false, st.noteSkin, nowSec, isNext);
         }
       }
     }
@@ -1064,13 +1069,22 @@ export class SekaiStageRenderer {
     coreColor: string,
     isFlick: boolean,
     noteSkin: NoteSkinId,
-    nowSec: number
+    nowSec: number,
+    isNext = false
   ): void {
     const pad = (x1 - x0) * 0.08;
     const nx = x0 + pad;
     const nw = Math.max(10, x1 - x0 - pad * 2);
-    const nh = Math.max(6, 16 * scale);
+    const nh = Math.max(8, 16 * scale);
     const ny = y - nh * 0.5;
+
+    if (isNext) {
+      ctx.fillStyle = '#071020';
+      ctx.fillRect(nx - 4, ny - 4, nw + 8, nh + 8);
+      ctx.strokeStyle = '#f8fafc';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(nx - 3, ny - 3, nw + 6, nh + 6);
+    }
 
     let fillCol = mainColor;
     if (noteSkin === 'holo_rainbow' && mainColor === '#38bdf8') {

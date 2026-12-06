@@ -523,6 +523,7 @@ class NeonBounceSekaiApp {
           canReviveMore: this.revivesUsed < GAME_CONFIG.MAX_REVIVES_PER_RUN,
           progressRatio: Math.min(1, nowSec / dur),
           songTimeSec: nowSec,
+          failureCause: reason ?? (timingBias === 'FAST' ? 'FAST' : 'LATE'),
         });
       }
       return;

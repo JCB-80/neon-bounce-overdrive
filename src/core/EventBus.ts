@@ -1,6 +1,6 @@
 import type { SekaiJudgeGrade } from '../gameplay/SekaiChart';
 import type { GameStateId } from './StateMachine';
-import type { MissReason, PressFeedback } from '../gameplay/InputFeedback';
+import type { FailureCause, MissReason, PressFeedback } from '../gameplay/InputFeedback';
 
 export interface GameEventMap {
   'state:changed': { from: GameStateId; to: GameStateId };
@@ -34,7 +34,7 @@ export interface GameEventMap {
     audioSuspended: boolean;
     ghostDelta: number | null;
   };
-  'run:miss': { canFreeRevive: boolean; canReviveMore: boolean; progressRatio: number; songTimeSec: number };
+  'run:miss': { canFreeRevive: boolean; canReviveMore: boolean; progressRatio: number; songTimeSec: number; failureCause: FailureCause };
   'run:complete': {
     trackId: string;
     cleared: boolean;

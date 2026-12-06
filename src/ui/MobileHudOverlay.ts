@@ -1,4 +1,4 @@
-import { judgeFeedback, PRESS_LABELS } from '../gameplay/InputFeedback';
+import { failureHint, judgeFeedback, PRESS_LABELS, type FailureCause } from '../gameplay/InputFeedback';
 import {
   BALL_SKINS,
   BUILTIN_TRACKS,
@@ -107,28 +107,29 @@ export class MobileHudOverlay {
     style.textContent = `
       .nb-layer { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; }
       .nb-hidden { display: none !important; }
-      .nb-btn { pointer-events: auto; cursor: pointer; border: none; font-family: inherit; transition: transform .12s, filter .12s; word-break: keep-all; }
+      .nb-btn { pointer-events: auto; cursor: pointer; border: none; font-family: inherit; transition: transform .12s, filter .12s; white-space: nowrap; word-break: keep-all; }
       .nb-btn:active { transform: scale(0.95); }
       .nb-glass { background: rgba(10, 14, 34, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 16px; }
       .nb-lobby { justify-content: space-between; padding: max(28px, env(safe-area-inset-top)) 14px max(18px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(6,8,20,0.72) 0%, rgba(6,8,20,0.32) 45%, rgba(6,8,20,0.92) 100%); }
-      .nb-topbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-      .nb-brand { font-size: 18px; font-weight: 900; letter-spacing: 0.8px; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); -webkit-background-clip: text; color: transparent; }
-      .nb-sub { font-size: 10px; color: #94a3b8; letter-spacing: 1.2px; font-weight: 700; }
-      .nb-pills { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+      .nb-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+      .nb-brand-wrap { display: flex; align-items: baseline; gap: 8px; width: 100%; min-width: 0; }
+      .nb-brand { flex-shrink: 0; font-size: 18px; font-weight: 900; letter-spacing: 0.8px; white-space: nowrap; background: linear-gradient(90deg,#38bdf8,#f472b6,#facc15); -webkit-background-clip: text; color: transparent; }
+      .nb-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: keep-all; font-size: 10px; color: #94a3b8; letter-spacing: 0.4px; font-weight: 700; }
+      .nb-pills { display: flex; width: 100%; justify-content: flex-end; gap: 5px; align-items: center; }
       .nb-pill { pointer-events: auto; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.3); color: #f8fafc; border-radius: 999px; padding: 6px 9px; font-size: 11px; font-weight: 700; white-space: nowrap; }
-      .nb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
-      .nb-tab { padding: 8px 4px; border-radius: 12px; font-size: 11px; font-weight: 800; color: #94a3b8; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.2); }
+      .nb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+      .nb-tab { padding: 8px 2px; border-radius: 12px; font-size: clamp(10px, 2.85vw, 11px); letter-spacing: -0.3px; font-weight: 800; color: #94a3b8; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.2); }
       .nb-tab.active { color: #0f172a; background: linear-gradient(135deg,#38bdf8,#818cf8); border-color: transparent; box-shadow: 0 0 18px rgba(56,189,248,0.45); }
       .nb-tracks { pointer-events: auto; flex: 1; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: rgba(56,189,248,0.55) transparent; }
       .nb-tracks::-webkit-scrollbar { width: 4px; }
       .nb-tracks::-webkit-scrollbar-thumb { background: rgba(56,189,248,0.55); border-radius: 99px; }
       .nb-scroll-hint { text-align: center; font-size: 10px; font-weight: 800; color: #7dd3fc; padding: 6px 8px; border-radius: 10px; background: rgba(15,23,42,0.65); border: 1px dashed rgba(56,189,248,0.35); }
-      .nb-track { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border-radius: 14px; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.22); text-align: left; color: #f8fafc; flex-shrink: 0; }
+      .nb-track { display: flex; align-items: center; justify-content: space-between; padding: 11px 13px; border-radius: 14px; background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.22); text-align: left; color: #f8fafc; flex-shrink: 0; white-space: normal; }
       .nb-track.selected { border-color: #38bdf8; background: rgba(14,116,144,0.34); box-shadow: 0 0 18px rgba(56,189,248,0.3); }
       .nb-track-title { font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
       .nb-stage-tag { font-size: 10px; font-weight: 900; color: #38bdf8; background: rgba(56,189,248,0.16); padding: 2px 6px; border-radius: 6px; }
       .nb-track-meta { font-size: 11px; color: #94a3b8; margin-top: 2px; }
-      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 999px; flex-shrink: 0; }
+      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 7px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; word-break: keep-all; }
       .nb-badge.EASY { background: rgba(16,185,129,0.22); color: #34d399; }
       .nb-badge.NORMAL { background: rgba(56,189,248,0.22); color: #38bdf8; }
       .nb-badge.HARD { background: rgba(244,63,94,0.25); color: #fb7185; }
@@ -171,7 +172,7 @@ export class MobileHudOverlay {
       .nb-life-label { font-size: 10px; font-weight: 900; color: #34d399; text-align: right; margin: 5px 0 3px; }
       .nb-life-bar { height: 7px; border-radius: 99px; background: rgba(15,23,42,0.85); border: 1px solid rgba(52,211,153,0.45); overflow: hidden; }
       .nb-life-fill { height: 100%; width: 100%; background: linear-gradient(90deg,#38bdf8,#34d399); transition: width .18s ease-out, background .2s; }
-      .nb-judge { align-self: center; width: max-content; max-width: 100%; margin-inline: auto; padding-inline: 4px; text-align: center; box-sizing: border-box; overflow-wrap: anywhere; font-size: clamp(16px, 5.4vw, 30px); line-height: 1.14; font-weight: 900; letter-spacing: 1px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
+      .nb-judge { align-self: center; width: max-content; max-width: 100%; margin-inline: auto; padding-inline: 4px; text-align: center; box-sizing: border-box; white-space: nowrap; word-break: keep-all; font-size: clamp(14px, 4.8vw, 26px); line-height: 1.14; font-weight: 900; letter-spacing: 1px; opacity: 0; transform: scale(0.75) translateY(8px); transition: transform .12s cubic-bezier(.22,1,.36,1), opacity .14s; text-shadow: 0 0 18px currentColor, 0 0 36px currentColor, 0 3px 10px rgba(0,0,0,0.9); pointer-events: none; }
       .nb-judge.show { opacity: 1; transform: scale(1) translateY(0); }
       .nb-mode-pills { display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
       .nb-ghost-pill { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(168,85,247,0.28); border: 1px solid rgba(192,132,252,0.55); color: #f3e8ff; }
@@ -188,6 +189,10 @@ export class MobileHudOverlay {
       .nb-modal-bg { pointer-events: auto; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 18px; z-index: 20; }
       .nb-card { width: 100%; max-width: 380px; padding: 18px; color: #f8fafc; display: flex; flex-direction: column; gap: 12px; }
       .nb-card h3 { font-size: 18px; font-weight: 900; }
+      .nb-revive-prompt .nb-play-btn { font-size: clamp(12px, 3.6vw, 15px); }
+      .nb-failure-reason { padding: 9px 10px; border-radius: 10px; background: rgba(244,63,94,0.12); color: #fecdd3; font-size: 12px; line-height: 1.45; word-break: keep-all; }
+      #nb-buy-spass { font-size: clamp(9px, 2.65vw, 11px) !important; }
+      #nb-revive-emergency { font-size: clamp(8px, 2.5vw, 10px) !important; }
       .nb-skin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
       .nb-skin-item { padding: 12px 10px; border-radius: 14px; background: rgba(30,41,59,0.8); border: 1px solid rgba(148,163,184,0.25); color: #fff; text-align: center; }
       .nb-skin-item.equipped { border-color: #38bdf8; box-shadow: 0 0 14px rgba(56,189,248,0.45); }
@@ -269,7 +274,7 @@ export class MobileHudOverlay {
     this.root.appendChild(this.modalEl);
 
     this.reviveEl = document.createElement('div');
-    this.reviveEl.className = 'nb-layer nb-modal-bg nb-hidden';
+    this.reviveEl.className = 'nb-layer nb-modal-bg nb-revive-prompt nb-hidden';
     this.root.appendChild(this.reviveEl);
 
     this.resultEl = document.createElement('div');
@@ -360,7 +365,8 @@ export class MobileHudOverlay {
     });
 
     this.bus.on('input:feedback', ({ reason }) => {
-      this.showJudgePopup(PRESS_LABELS[reason], '#fbbf24', 580);
+      const colors = { FAST: '#fbbf24', LATE: '#c4b5fd', WRONG_LANE: '#67e8f9' } as const;
+      this.showJudgePopup(PRESS_LABELS[reason], colors[reason], 580);
     });
 
     this.bus.on('landing:judged', ({ grade, isCritical, isFlick, timingBias, reason }) => {
@@ -388,11 +394,13 @@ export class MobileHudOverlay {
     });
 
     this.bus.on('shield:blocked', ({ remainShields }) => {
+      this.shieldPillEl.classList.toggle('nb-hidden', remainShields <= 0);
+      if (remainShields > 0) this.shieldPillEl.textContent = `🛡️ x${remainShields}`;
       this.showJudgePopup(`🛡️ 방어 · 잔여 ${remainShields}`, '#38bdf8');
     });
 
-    this.bus.on('run:miss', ({ canFreeRevive, canReviveMore, progressRatio }) => {
-      this.renderRevivePrompt(canFreeRevive, canReviveMore, progressRatio);
+    this.bus.on('run:miss', ({ canFreeRevive, canReviveMore, progressRatio, failureCause }) => {
+      this.renderRevivePrompt(canFreeRevive, canReviveMore, progressRatio, failureCause);
     });
 
     this.bus.on('run:complete', (res) => {
@@ -429,7 +437,7 @@ export class MobileHudOverlay {
     const modeTabs: Array<{ id: GameModeId; label: string }> = [
       { id: 'STAGE_TOUR', label: '🎵 스테이지 투어' },
       { id: 'GHOST_RACE', label: '👻 1v1 고스트' },
-      { id: 'OVERDRIVE_ENDLESS', label: '⚡ 무한 오버드라이브' },
+      { id: 'OVERDRIVE_ENDLESS', label: '⚡ 무한 모드' },
     ];
 
     const tracksHtml = BUILTIN_TRACKS.map((t: TrackSpec) => {
@@ -491,9 +499,9 @@ export class MobileHudOverlay {
     this.lobbyEl.innerHTML = `
       <div>
         <div class="nb-topbar">
-          <div>
+          <div class="nb-brand-wrap">
             <div class="nb-brand">PULSE STAGE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
-            <div class="nb-sub">3-FINGER PORTRAIT RHYTHM · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
+            <div class="nb-sub">3-LANE RHYTHM · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
           </div>
           <div class="nb-pills">
             <button class="nb-btn nb-pill" id="nb-pass-btn" style="border-color:rgba(250,204,21,0.55);color:#fde047;">🎟️ 패스</button>
@@ -1115,7 +1123,7 @@ export class MobileHudOverlay {
     this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
-  private renderRevivePrompt(canFreeRevive: boolean, canReviveMore: boolean, progressRatio = 0): void {
+  private renderRevivePrompt(canFreeRevive: boolean, canReviveMore: boolean, progressRatio: number, failureCause: FailureCause): void {
     const save = this.storage.getSave();
     const canUseTicket = canReviveMore && save.reviveTickets > 0;
     const canUseGems = canReviveMore && save.gems >= GAME_CONFIG.REVIVE_GEM_COST;
@@ -1123,7 +1131,8 @@ export class MobileHudOverlay {
     this.reviveEl.innerHTML = `
       <div class="nb-glass nb-card" style="text-align:center;">
         <h3>💔 라이프 소진! (${Math.round(progressRatio * 100)}% 진행)</h3>
-        <div style="font-size:12px;color:#94a3b8;">
+        <div class="nb-failure-reason" id="nb-failure-reason">${failureHint(failureCause)}</div>
+        <div style="font-size:12px;line-height:1.4;color:#94a3b8;word-break:keep-all;">
           ${
             canReviveMore
               ? '라이프 100% 충전 후 체크포인트에서 즉시 재개됩니다.'
@@ -1155,7 +1164,7 @@ export class MobileHudOverlay {
             ? `<button class="nb-btn nb-play-btn" id="nb-revive-ad">${save.adFreePass ? '👑 VIP 광고 스킵 즉시 부활' : '🎬 리워드 광고 보고 이어하기'}</button>`
             : ''
         }
-        <button class="nb-btn nb-sec-btn" id="nb-revive-stop">결과 보기</button>
+        <button class="nb-btn nb-sec-btn" id="nb-revive-stop">결과 보기 · 다시 도전</button>
       </div>
     `;
     const emergBtn = this.reviveEl.querySelector('#nb-revive-emergency');

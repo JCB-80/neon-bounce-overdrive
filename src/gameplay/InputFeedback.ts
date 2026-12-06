@@ -2,6 +2,7 @@ import type { SekaiNote } from './SekaiChart';
 
 export type PressFeedback = 'FAST' | 'LATE' | 'WRONG_LANE';
 export type MissReason = 'UNPLAYED' | 'HOLD_RELEASE';
+export type FailureCause = 'FAST' | 'LATE' | MissReason;
 
 export function explainRejectedPress(
   notes: readonly SekaiNote[], lane: number, songTime: number
@@ -37,4 +38,14 @@ export function judgeFeedback(
   if (reason === 'HOLD_RELEASE') return '너무 일찍 뗌';
   const timing = bias === 'FAST' ? '빠름' : bias === 'LATE' ? '늦음' : '';
   return timing ? grade + ' · ' + timing : grade;
+}
+
+/** Describes the final judgment only; earlier mistakes may also have reduced life. */
+export function failureHint(cause: FailureCause): string {
+  switch (cause) {
+    case 'FAST': return '마지막 입력이 빨랐어요. 노트가 판정선에 닿을 때 눌러 보세요.';
+    case 'LATE': return '마지막 입력이 늦었어요. 노트가 판정선에 닿을 때 눌러 보세요.';
+    case 'HOLD_RELEASE': return '마지막 롱 노트를 일찍 뗐어요. 끝까지 누른 뒤 손을 떼세요.';
+    case 'UNPLAYED': return '마지막 노트를 놓쳤어요. 노트가 내려오는 칸을 눌러 보세요.';
+  }
 }
