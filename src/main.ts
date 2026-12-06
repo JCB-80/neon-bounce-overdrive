@@ -161,7 +161,31 @@ class NeonBounceSekaiApp {
     window.addEventListener('click', unlockAudio, { passive: true });
     window.addEventListener('keydown', unlockAudio, { passive: true });
     window.addEventListener('resize', () => this.renderer.resize());
+    this.bindBillingRestore();
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  private bindBillingRestore(): void {
+    window.addEventListener('pulse-billing-restore', ((ev: CustomEvent<{ sku: string; ok: boolean }>) => {
+      if (!ev.detail?.ok || !ev.detail.sku) return;
+      const sku = ev.detail.sku;
+      const save = this.storage.getSave();
+      let changed = false;
+      if (sku === 'nb_remove_ads_forever' && !save.adFreePass) {
+        this.storage.activateRemoveAds(0);
+        changed = true;
+      } else if (sku === 'nb_vip_pass_forever' && !save.adFreePass) {
+        this.storage.activateVipPass(0);
+        changed = true;
+      } else if (sku === 'nb_concert_stage_pack' && !save.unlockedDecors.includes('woofer_speaker')) {
+        this.storage.activateConcertPack(0);
+        changed = true;
+      } else if (sku === 'nb_season_pass_s1' && !save.seasonPassPremium) {
+        this.storage.activateSeasonPass(0);
+        changed = true;
+      }
+      if (changed) this.hud.renderLobby(false);
+    }) as EventListener);
   }
 
   private async startBuiltinRun(trackId: string, mode: GameModeId): Promise<void> {

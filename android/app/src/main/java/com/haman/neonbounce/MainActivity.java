@@ -234,7 +234,7 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
                 if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
                     for (Purchase p : purchases) {
                         if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                            handleVerifiedPurchase(p);
+                            handleVerifiedPurchase(p, true);
                         }
                     }
                 }
@@ -247,7 +247,7 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
         if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
             for (Purchase p : purchases) {
                 if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
-                    handleVerifiedPurchase(p);
+                    handleVerifiedPurchase(p, false);
                 }
             }
         } else if (pendingSku != null) {
@@ -257,32 +257,37 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
         }
     }
 
-    private void handleVerifiedPurchase(Purchase purchase) {
+    private void handleVerifiedPurchase(Purchase purchase, boolean isRestore) {
         if (billingClient == null) return;
         for (String sku : purchase.getProducts()) {
             if (CONSUMABLE_SKUS.contains(sku)) {
                 ConsumeParams cp = ConsumeParams.newBuilder()
                     .setPurchaseToken(purchase.getPurchaseToken())
                     .build();
-                billingClient.consumeAsync(cp, (res, token) -> notifyJsBillingResult(sku, true));
+                billingClient.consumeAsync(cp, (res, token) -> notifyJsBillingResult(sku, true, isRestore));
             } else if (!purchase.isAcknowledged()) {
                 AcknowledgePurchaseParams ap = AcknowledgePurchaseParams.newBuilder()
                     .setPurchaseToken(purchase.getPurchaseToken())
                     .build();
-                billingClient.acknowledgePurchase(ap, res -> notifyJsBillingResult(sku, true));
+                billingClient.acknowledgePurchase(ap, res -> notifyJsBillingResult(sku, true, isRestore));
             } else {
-                notifyJsBillingResult(sku, true);
+                notifyJsBillingResult(sku, true, isRestore);
             }
         }
     }
 
     private void notifyJsBillingResult(final String sku, final boolean ok) {
+        notifyJsBillingResult(sku, ok, false);
+    }
+
+    private void notifyJsBillingResult(final String sku, final boolean ok, final boolean isRestore) {
         final String safeSku = sku.replace("'", "");
+        final String eventName = isRestore ? "pulse-billing-restore" : "pulse-billing-result";
         if (sku.equals(pendingSku)) pendingSku = null;
         runOnUiThread(() -> {
             if (webView != null) {
                 webView.evaluateJavascript(
-                    "window.dispatchEvent(new CustomEvent('pulse-billing-result', { detail: { sku: '" + safeSku + "', ok: " + ok + " } }));",
+                    "window.dispatchEvent(new CustomEvent('" + eventName + "', { detail: { sku: '" + safeSku + "', ok: " + ok + " } }));",
                     null
                 );
             }
