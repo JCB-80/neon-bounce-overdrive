@@ -1166,9 +1166,10 @@ export class SekaiStageRenderer {
     ctx.save();
     for (let lane = 0 as 0 | 1 | 2; lane < 3; lane = (lane + 1) as 0 | 1 | 2) {
       const sp = this.laneSpanAt(0, lane);
+      const cue = !st.isLobby && nextLanes[lane] && nextTime - st.songTimeSec <= approachSec;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = `rgba(${laneRgba[lane]}, 0.34)`;
+      ctx.fillStyle = `rgba(${laneRgba[lane]}, ${cue || st.heldLanes[lane] ? 0.52 : 0.34})`;
       ctx.fillRect(sp.x0, sp.y - 6, sp.x1 - sp.x0, 12);
       ctx.restore();
       ctx.fillStyle = laneHex[lane];
@@ -1177,33 +1178,6 @@ export class SekaiStageRenderer {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.fillRect(cx - pJudge.halfW, pJudge.y - 1.1, pJudge.halfW * 2, 2.2);
     ctx.restore();
-
-    // Sleek color-matched 3-finger touch zone pills (왼쪽 · J / 가운데 · K / 오른쪽 · L)
-    if (!st.isLobby) {
-      const labels = ['왼쪽 · J', '가운데 · K', '오른쪽 · L'];
-      ctx.font = '800 12px -apple-system, BlinkMacSystemFont, sans-serif';
-      ctx.textAlign = 'center';
-      for (let lane = 0 as 0 | 1 | 2; lane < 3; lane = (lane + 1) as 0 | 1 | 2) {
-        const sp = this.laneSpanAt(-0.025, lane);
-        const arcOffset = lane === 1 ? -3 : 3;
-        const cue = nextLanes[lane] && nextTime - st.songTimeSec <= approachSec;
-        const rgb = laneRgba[lane];
-        ctx.fillStyle = st.heldLanes[lane]
-          ? `rgba(${rgb}, 0.30)`
-          : cue
-            ? `rgba(${rgb}, 0.16)`
-            : 'rgba(6, 10, 24, 0.56)';
-        ctx.strokeStyle = st.heldLanes[lane] || cue ? laneHex[lane] : `rgba(${rgb}, 0.34)`;
-        ctx.lineWidth = st.heldLanes[lane] || cue ? 1.7 : 1.1;
-        ctx.beginPath();
-        ctx.roundRect(sp.x0 + 8, sp.y + 4 + arcOffset, sp.x1 - sp.x0 - 16, 26, 8);
-        ctx.fill();
-        ctx.stroke();
-
-        ctx.fillStyle = st.heldLanes[lane] || cue ? '#ffffff' : 'rgba(226, 232, 240, 0.80)';
-        ctx.fillText(labels[lane], sp.cx, sp.y + 21 + arcOffset);
-      }
-    }
 
     // 4. Big Crisp SEKAI-Style Center COMBO Counter (positioned cleanly over upper runway below band stage!)
     if (!st.isLobby && st.combo >= 2) {
