@@ -1,6 +1,7 @@
 import {
   GAME_CONFIG,
   SEASON_PASS_TIERS,
+  type BeamShapeId,
   type HitEffectId,
   type HitSoundPackId,
   type NoteSkinId,
@@ -31,6 +32,8 @@ export interface PlayerSaveData {
   unlockedHitSounds: HitSoundPackId[];
   equippedHitEffect: HitEffectId;
   unlockedHitEffects: HitEffectId[];
+  equippedBeamShape: BeamShapeId;
+  unlockedBeamShapes: BeamShapeId[];
   equippedTitle: ProfileTitleId;
   unlockedTitles: ProfileTitleId[];
   unlockedDecors: StageDecorId[];
@@ -83,6 +86,8 @@ export class OfflineStorage {
           unlockedHitSounds: Array.isArray(parsed.unlockedHitSounds) ? parsed.unlockedHitSounds : ['piano_soft'],
           equippedHitEffect: (parsed.equippedHitEffect as HitEffectId) || 'neon_ring',
           unlockedHitEffects: Array.isArray(parsed.unlockedHitEffects) ? parsed.unlockedHitEffects : ['neon_ring'],
+          equippedBeamShape: (parsed.equippedBeamShape as BeamShapeId) || 'classic_beam',
+          unlockedBeamShapes: Array.isArray(parsed.unlockedBeamShapes) ? parsed.unlockedBeamShapes : ['classic_beam'],
           equippedTitle: (parsed.equippedTitle as ProfileTitleId) || 'none',
           unlockedTitles: Array.isArray(parsed.unlockedTitles) ? parsed.unlockedTitles : ['none'],
           unlockedDecors: Array.isArray(parsed.unlockedDecors) ? parsed.unlockedDecors : [],
@@ -122,6 +127,8 @@ export class OfflineStorage {
       unlockedHitSounds: ['piano_soft'],
       equippedHitEffect: 'neon_ring',
       unlockedHitEffects: ['neon_ring'],
+      equippedBeamShape: 'classic_beam',
+      unlockedBeamShapes: ['classic_beam'],
       equippedTitle: 'none',
       unlockedTitles: ['none'],
       unlockedDecors: [],
@@ -179,6 +186,10 @@ export class OfflineStorage {
       this.data.unlockedHitEffects.push('holo_shockwave');
     }
     this.data.equippedHitEffect = 'holo_shockwave';
+    if (!this.data.unlockedBeamShapes.includes('aurora_flame')) {
+      this.data.unlockedBeamShapes.push('aurora_flame');
+    }
+    this.data.equippedBeamShape = 'aurora_flame';
     if (!this.data.unlockedTitles.includes('vip_legend')) {
       this.data.unlockedTitles.push('vip_legend');
     }
@@ -298,6 +309,20 @@ export class OfflineStorage {
     this.data.equippedHitEffect = id;
     this.persist();
     return { ok: true, msg: '히트 이펙트 구매 & 적용 완료!' };
+  }
+
+  buyOrEquipBeamShape(id: BeamShapeId, priceGems: number): { ok: boolean; msg: string } {
+    if (this.data.unlockedBeamShapes.includes(id)) {
+      this.data.equippedBeamShape = id;
+      this.persist();
+      return { ok: true, msg: '빛기둥 모양을 적용했습니다!' };
+    }
+    if (this.data.gems < priceGems) return { ok: false, msg: `젬이 부족합니다! (필요: 💎 ${priceGems})` };
+    this.data.gems -= priceGems;
+    this.data.unlockedBeamShapes.push(id);
+    this.data.equippedBeamShape = id;
+    this.persist();
+    return { ok: true, msg: '빛기둥 모양 구매 & 적용 완료!' };
   }
 
   buyOrEquipTitle(id: ProfileTitleId, priceGems: number): { ok: boolean; msg: string } {

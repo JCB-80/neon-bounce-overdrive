@@ -82,6 +82,17 @@ export interface HitSoundPackSpec {
 
 export type HitEffectId = 'neon_ring' | 'diamond_shard' | 'gold_fireworks' | 'holo_shockwave';
 
+export type BeamShapeId = 'classic_beam' | 'lightning_bolt' | 'plasma_helix' | 'cyber_prism' | 'aurora_flame';
+
+export interface BeamShapeSpec {
+  readonly id: BeamShapeId;
+  readonly name: string;
+  readonly desc: string;
+  readonly icon: string;
+  readonly priceGems: number;
+  readonly badge?: string;
+}
+
 export interface HitEffectSpec {
   readonly id: HitEffectId;
   readonly name: string;
@@ -593,6 +604,14 @@ export const HIT_EFFECT_CATALOG: readonly HitEffectSpec[] = [
   { id: 'diamond_shard', name: '다이아몬드 파편', desc: '타격 시 8방향 크리스탈 파편 폭발', icon: '💎', priceGems: 280, badge: '인기' },
   { id: 'gold_fireworks', name: '골드 불꽃 폭발', desc: '콘서트 폭죽 스파크 + 황금 이중 링', icon: '🔥', priceGems: 380, badge: '화려함' },
   { id: 'holo_shockwave', name: '홀로그램 충격파', desc: '무지개 프리즘 파동 + 십자 별빛 플레어', icon: '🌈', priceGems: 480, badge: 'VIP/시즌' },
+];
+
+export const BEAM_SHAPE_CATALOG: readonly BeamShapeSpec[] = [
+  { id: 'classic_beam', name: '클래식 네온 빔', desc: '선명한 수직 볼류메트릭 빛기둥 (기본)', icon: '⚡', priceGems: 0 },
+  { id: 'lightning_bolt', name: '썬더 번개 기둥', desc: '하늘로 지그재그 치솟는 전격 라이트닝', icon: '🌩️', priceGems: 300, badge: '인기' },
+  { id: 'plasma_helix', name: '트윈 플라즈마 나선', desc: '이중 나선 에너지 리본이 회전 상승', icon: '🧬', priceGems: 380, badge: '화려함' },
+  { id: 'cyber_prism', name: '사이버 다이아 프리즘', desc: '상승하는 기하학 마름모 에너지 링 기둥', icon: '🔷', priceGems: 420 },
+  { id: 'aurora_flame', name: '오로라 불꽃 기둥', desc: '일렁이는 오로라 화염 + 상승 불티 스파크', icon: '🔥', priceGems: 480, badge: 'VIP 특전' },
 ];
 
 export const PROFILE_TITLE_CATALOG: readonly ProfileTitleSpec[] = [

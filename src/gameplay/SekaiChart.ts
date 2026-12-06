@@ -25,11 +25,11 @@ export interface SekaiJudgeResult {
 }
 
 /**
- * Project SEKAI authentic 5-tier timing windows (slightly ergonomic for mobile web):
- * PERFECT ±48ms | GREAT ±88ms | GOOD ±118ms (breaks combo, 0 HP) | BAD ±150ms (-50 HP) | MISS >150ms (-80 HP)
+ * Project SEKAI authentic 5-tier timing windows (ergonomic +10% PERFECT window for mobile touch):
+ * PERFECT ±53ms | GREAT ±88ms | GOOD ±118ms (breaks combo, 0 HP) | BAD ±150ms (-50 HP) | MISS >150ms (-80 HP)
  */
 export function evaluateSekaiTiming(absDeltaMs: number): SekaiJudgeResult {
-  if (absDeltaMs <= 48) {
+  if (absDeltaMs <= 53) {
     return { grade: 'PERFECT', scoreRatio: 1.0, keepsCombo: true, hpDelta: 5 };
   }
   if (absDeltaMs <= 88) {

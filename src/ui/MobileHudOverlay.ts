@@ -1,6 +1,7 @@
 import { failureHint, judgeFeedback, PRESS_LABELS, type FailureCause } from '../gameplay/InputFeedback';
 import {
   BALL_SKINS,
+  BEAM_SHAPE_CATALOG,
   BUILTIN_TRACKS,
   GAME_CONFIG,
   HIT_EFFECT_CATALOG,
@@ -12,6 +13,7 @@ import {
   SHOP_ITEMS,
   STAGE_DECORS,
   WEEKLY_TOURNAMENT_TRACK_ID,
+  type BeamShapeId,
   type GameModeId,
   type HitEffectId,
   type HitSoundPackId,
@@ -42,6 +44,7 @@ export interface HudCallbacks {
   onBuyOrEquipNoteSkin: (skinId: NoteSkinId) => string;
   onBuyOrEquipHitSound: (soundId: HitSoundPackId) => string;
   onBuyOrEquipHitEffect: (effectId: HitEffectId) => string;
+  onBuyOrEquipBeamShape: (beamId: BeamShapeId) => string;
   onBuyOrEquipTitle: (titleId: ProfileTitleId) => string;
   onClaimSeasonTier: (level: number, isPrem: boolean) => string;
   onBuyEmergencyOffer: () => Promise<void>;
@@ -113,7 +116,7 @@ export class MobileHudOverlay {
     style.textContent = `
       .nb-layer { position: absolute; inset: 0; pointer-events: none; display: flex; flex-direction: column; }
       .nb-hidden { display: none !important; }
-      .nb-btn { pointer-events: auto; cursor: pointer; border: none; font-family: inherit; transition: transform .12s, filter .12s; white-space: nowrap; word-break: keep-all; }
+      .nb-btn { pointer-events: auto; cursor: pointer; border: none; font-family: inherit; transition: transform .12s, filter .12s; white-space: nowrap; word-break: keep-all; overflow: hidden; text-overflow: ellipsis; min-width: 0; max-width: 100%; box-sizing: border-box; }
       .nb-btn:active { transform: scale(0.95); }
       .nb-glass { background: rgba(10, 14, 34, 0.78); backdrop-filter: blur(14px); border: 1px solid rgba(56, 189, 248, 0.28); border-radius: 16px; }
       @keyframes nb-shimmer {
@@ -568,20 +571,33 @@ export class MobileHudOverlay {
             <button class="nb-btn nb-pill" id="nb-settings-btn">⚙️</button>
           </div>
         </div>
-        <div class="nb-server-banner" id="nb-server-rank-banner" style="margin-top:6px;border-color:${
+        <div class="nb-server-banner" id="nb-server-rank-banner" style="margin-top:7px;padding:10px 13px;border-radius:16px;background:linear-gradient(120deg, rgba(14,26,64,0.88), rgba(44,14,68,0.84));border:1.8px solid ${
           (PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle) || PROFILE_TITLE_CATALOG[0]).borderCss
-        };">
-          <span>🌐 ${srv ? '실시간' : '로컬'} <strong style="color:#fde047;">#${myServerTotalRank}위</strong>/${totalPlayersCount}명${
-            save.equippedTitle !== 'none'
-              ? (() => {
-                  const tSpec = PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle);
-                  return tSpec
-                    ? ` <span style="padding:1px 6px;border-radius:999px;font-size:9px;font-weight:900;background:${tSpec.badgeBg};color:${tSpec.badgeColor};border:1px solid ${tSpec.borderCss};">${tSpec.label}</span>`
-                    : '';
-                })()
-              : ''
-          }</span>
-          <span style="color:#38bdf8;">곡 #${displayMyRank}위 ▸</span>
+        };box-shadow:0 0 22px rgba(250,204,21,0.24), inset 0 1px 0 rgba(255,255,255,0.2);align-items:center;">
+          <div style="display:flex;align-items:center;gap:9px;min-width:0;">
+            <div style="width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,rgba(250,204,21,0.32),rgba(249,115,22,0.28));border:1px solid rgba(250,204,21,0.65);display:flex;align-items:center;justify-content:center;font-size:19px;flex-shrink:0;box-shadow:0 0 12px rgba(250,204,21,0.35);">🏆</div>
+            <div style="min-width:0;">
+              <div style="font-size:10px;font-weight:800;color:#94a3b8;letter-spacing:0.4px;">🌐 ${srv ? '서버 실시간' : '로컬'} 전체 랭킹</div>
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:1px;">
+                <strong style="font-size:22px;line-height:1;font-weight:900;font-style:italic;background:linear-gradient(90deg,#ffffff,#fde047,#fb923c);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(250,204,21,0.5));">#${myServerTotalRank}위</strong>
+                <span style="font-size:11px;font-weight:800;color:#cbd5e1;">/ ${totalPlayersCount}명</span>
+                ${
+                  save.equippedTitle !== 'none'
+                    ? (() => {
+                        const tSpec = PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle);
+                        return tSpec
+                          ? `<span style="padding:2px 7px;border-radius:999px;font-size:9.5px;font-weight:900;background:${tSpec.badgeBg};color:${tSpec.badgeColor};border:1px solid ${tSpec.borderCss};">${tSpec.label}</span>`
+                          : '';
+                      })()
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div style="font-size:13px;font-weight:900;color:#67e8f9;">곡 #${displayMyRank}위</div>
+            <div style="font-size:10px;font-weight:800;color:#fde047;margin-top:2px;">TOP 10 ▸</div>
+          </div>
         </div>
         <div class="nb-tabs">
           ${modeTabs
@@ -1040,7 +1056,38 @@ export class MobileHudOverlay {
                }).join('')}
              </div>`
           : this.decorTab === 'EFFECTS'
-            ? `<div style="font-size:11px;font-weight:800;color:#fde047;">✨ 판정 히트 이펙트 (타격 시 폭발 연출)</div>
+            ? `<div style="font-size:11px;font-weight:800;color:#67e8f9;">⚡ 터치 하늘 빛기둥 모양 5종 (눌렀을 때 솟는 빔 디자인!)</div>
+               <div style="display:flex;flex-direction:column;gap:6px;">
+                 ${BEAM_SHAPE_CATALOG.map((bm) => {
+                   const owned = save.unlockedBeamShapes.includes(bm.id);
+                   const eq = save.equippedBeamShape === bm.id;
+                   const beamSvg: Record<BeamShapeId, string> = {
+                     classic_beam: `<polygon points="10,28 22,28 19,2 13,2" fill="#22d3ee" fill-opacity="0.7"/><rect x="14.5" y="4" width="3" height="24" fill="#ffffff"/>`,
+                     lightning_bolt: `<polyline points="16,28 11,20 19,14 12,8 18,2" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linejoin="round"/><polyline points="16,28 11,20 19,14 12,8 18,2" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>`,
+                     plasma_helix: `<path d="M12,28 Q22,21 12,14 Q22,7 12,2" fill="none" stroke="#f472b6" stroke-width="3"/><path d="M20,28 Q10,21 20,14 Q10,7 20,2" fill="none" stroke="#ffffff" stroke-width="2"/>`,
+                     cyber_prism: `<polygon points="16,4 22,9 16,14 10,9" fill="none" stroke="#ffffff" stroke-width="2"/><polygon points="16,14 23,20 16,26 9,20" fill="none" stroke="#22d3ee" stroke-width="2.2"/>`,
+                     aurora_flame: `<path d="M8,28 Q10,16 16,2 Q22,16 24,28 Z" fill="url(#beamAur)"/>`,
+                   };
+                   return `
+                     <div class="nb-shop-row ${eq ? 'vip' : ''}">
+                       <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                         <svg width="32" height="30" viewBox="0 0 32 30" style="flex-shrink:0;filter:drop-shadow(0 0 5px rgba(56,189,248,0.7));">
+                           <defs><linearGradient id="beamAur" x1="0%" y1="100%" x2="0%" y2="0%"><stop offset="0%" stop-color="#fde047"/><stop offset="50%" stop-color="#f472b6"/><stop offset="100%" stop-color="#22d3ee"/></linearGradient></defs>
+                           ${beamSvg[bm.id]}
+                         </svg>
+                         <div style="min-width:0;">
+                           <div style="font-size:12px;font-weight:900;">${bm.icon} ${bm.name} ${bm.badge ? `<span class="nb-stage-tag" style="color:#fde047;">${bm.badge}</span>` : ''}</div>
+                           <div style="font-size:10px;color:#94a3b8;margin-top:2px;">${bm.desc}</div>
+                         </div>
+                       </div>
+                       <button class="nb-btn nb-buy-pill ${eq ? 'gold' : ''}" data-beam="${bm.id}">
+                         ${eq ? '✅ 적용 중' : owned ? '적용하기' : `💎 ${bm.priceGems}`}
+                       </button>
+                     </div>
+                   `;
+                 }).join('')}
+               </div>
+               <div style="font-size:11px;font-weight:800;color:#fde047;margin-top:8px;">✨ 판정 히트 이펙트 (타격 시 폭발 연출)</div>
                <div style="display:flex;flex-direction:column;gap:6px;">
                  ${HIT_EFFECT_CATALOG.map((ef) => {
                    const owned = save.unlockedHitEffects.includes(ef.id);
@@ -1170,6 +1217,12 @@ export class MobileHudOverlay {
     this.modalEl.querySelectorAll<HTMLButtonElement>('[data-heffect]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.shopNotice = this.cb.onBuyOrEquipHitEffect(btn.dataset.heffect as HitEffectId);
+        this.renderSkinModal();
+      });
+    });
+    this.modalEl.querySelectorAll<HTMLButtonElement>('[data-beam]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.shopNotice = this.cb.onBuyOrEquipBeamShape(btn.dataset.beam as BeamShapeId);
         this.renderSkinModal();
       });
     });
@@ -1442,12 +1495,12 @@ export class MobileHudOverlay {
           <div class="nb-stat-box" style="border-color:rgba(192,132,252,0.35);"><div class="nb-stat-num" style="font-size:15px;color:#c084fc;">${res.bads}</div><div class="nb-stat-lbl">BAD</div></div>
           <div class="nb-stat-box" style="border-color:rgba(251,113,133,0.35);"><div class="nb-stat-num" style="font-size:15px;color:#fb7185;">${res.misses}</div><div class="nb-stat-lbl">MISS</div></div>
         </div>
-        <div style="display:grid;grid-template-columns:${nextTrack && res.cleared ? '0.85fr 1fr 1.35fr' : '1fr 1.5fr'};gap:6px;margin-top:2px;">
-          <button class="nb-btn nb-sec-btn" id="nb-res-lobby">로비로</button>
-          <button class="nb-btn nb-sec-btn" id="nb-res-retry" style="border-color:rgba(56,189,248,0.55);color:#bae6fd;">↻ 다시</button>
+        <div style="display:grid;grid-template-columns:${nextTrack && res.cleared ? '0.9fr 0.9fr 1.4fr' : '1fr 1.5fr'};gap:6px;margin-top:2px;">
+          <button class="nb-btn nb-sec-btn" id="nb-res-lobby" style="padding:12px 4px;font-size:12px;">로비로</button>
+          <button class="nb-btn nb-sec-btn" id="nb-res-retry" style="padding:12px 4px;font-size:12px;border-color:rgba(56,189,248,0.55);color:#bae6fd;">↻ 다시</button>
           ${
             nextTrack && res.cleared
-              ? `<button class="nb-btn nb-play-btn" id="nb-res-next" style="font-size:13px;padding:12px 6px;">▶ ST.${String(nextTrack.stageNo).padStart(2, '0')} 다음 곡</button>`
+              ? `<button class="nb-btn nb-play-btn" id="nb-res-next" style="font-size:13px;padding:12px 6px;letter-spacing:0;">▶ 다음 곡</button>`
               : ''
           }
         </div>

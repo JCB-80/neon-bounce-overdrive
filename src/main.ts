@@ -1,5 +1,6 @@
 import {
   BALL_SKINS,
+  BEAM_SHAPE_CATALOG,
   GAME_CONFIG,
   HIT_EFFECT_CATALOG,
   HIT_SOUND_PACKS,
@@ -8,6 +9,7 @@ import {
   PROFILE_TITLE_CATALOG,
   SHOP_ITEMS,
   STAGE_DECORS,
+  type BeamShapeId,
   type GameModeId,
   type HitEffectId,
   type HitSoundPackId,
@@ -128,6 +130,7 @@ class NeonBounceSekaiApp {
       onBuyOrEquipNoteSkin: (skinId) => this.handleBuyOrEquipNoteSkin(skinId),
       onBuyOrEquipHitSound: (soundId) => this.handleBuyOrEquipHitSound(soundId),
       onBuyOrEquipHitEffect: (effectId) => this.handleBuyOrEquipHitEffect(effectId),
+      onBuyOrEquipBeamShape: (beamId) => this.handleBuyOrEquipBeamShape(beamId),
       onBuyOrEquipTitle: (titleId) => this.handleBuyOrEquipTitle(titleId),
       onClaimSeasonTier: (level, isPrem) => this.handleClaimSeasonTier(level, isPrem),
       onBuyEmergencyOffer: () => this.handleBuyEmergencyOffer(),
@@ -279,6 +282,14 @@ class NeonBounceSekaiApp {
     const spec = HIT_EFFECT_CATALOG.find((e) => e.id === effectId);
     if (!spec) return '히트 이펙트를 찾을 수 없습니다.';
     const res = this.storage.buyOrEquipHitEffect(effectId, spec.priceGems);
+    if (res.ok) this.hud.renderLobby();
+    return `${spec.icon} ${spec.name}: ${res.msg}`;
+  }
+
+  private handleBuyOrEquipBeamShape(beamId: BeamShapeId): string {
+    const spec = BEAM_SHAPE_CATALOG.find((b) => b.id === beamId);
+    if (!spec) return '빛기둥 모양을 찾을 수 없습니다.';
+    const res = this.storage.buyOrEquipBeamShape(beamId, spec.priceGems);
     if (res.ok) this.hud.renderLobby();
     return `${spec.icon} ${spec.name}: ${res.msg}`;
   }
@@ -656,6 +667,7 @@ class NeonBounceSekaiApp {
         themeColorHex: this.getThemeColorHex(),
         noteSkin: this.storage.getSave().equippedNoteSkin,
         hitEffect: this.storage.getSave().equippedHitEffect,
+        beamShape: this.storage.getSave().equippedBeamShape,
         lifeRatio: 1,
         stageNo: 1,
         accentHex: 0x38bdf8,
@@ -772,6 +784,7 @@ class NeonBounceSekaiApp {
       themeColorHex: this.getThemeColorHex(),
       noteSkin: this.storage.getSave().equippedNoteSkin,
       hitEffect: this.storage.getSave().equippedHitEffect,
+      beamShape: this.storage.getSave().equippedBeamShape,
       lifeRatio: Math.max(0, Math.min(1, this.hp / MAX_HP)),
       stageNo: stage.track.stageNo,
       accentHex: stage.track.accentHex,

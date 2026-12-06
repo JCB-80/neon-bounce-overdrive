@@ -1,4 +1,4 @@
-import type { HitEffectId, NoteSkinId, StageDecorId } from '../config/gameConfig';
+import type { BeamShapeId, HitEffectId, NoteSkinId, StageDecorId } from '../config/gameConfig';
 import type { SekaiJudgeGrade, SekaiNote } from '../gameplay/SekaiChart';
 
 interface HitBurst {
@@ -43,6 +43,7 @@ export interface SekaiRenderState {
   themeColorHex: number;
   noteSkin: NoteSkinId;
   hitEffect: HitEffectId;
+  beamShape: BeamShapeId;
   lifeRatio: number; // 0..1 (for low-life crimson tension vignette)
   stageNo: number; // 1..20 for distinct stage-tier concert atmospheres
   accentHex: number;
@@ -1139,10 +1140,10 @@ export class SekaiStageRenderer {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
 
-        // 1. Wide volumetric outer neon light pillar
+        // 1. Wide volumetric outer neon light pillar (base aura for all shapes)
         const outerPillar = ctx.createLinearGradient(0, jSpan.y, 0, pTopY);
-        outerPillar.addColorStop(0, `rgba(${rgb}, ${(Math.min(0.85, strength * 1.15)).toFixed(3)})`);
-        outerPillar.addColorStop(0.35, `rgba(${rgb}, ${(strength * 0.52).toFixed(3)})`);
+        outerPillar.addColorStop(0, `rgba(${rgb}, ${(Math.min(0.85, strength * 1.1)).toFixed(3)})`);
+        outerPillar.addColorStop(0.38, `rgba(${rgb}, ${(strength * 0.44).toFixed(3)})`);
         outerPillar.addColorStop(1, `rgba(${rgb}, 0)`);
         ctx.fillStyle = outerPillar;
         ctx.beginPath();
@@ -1153,19 +1154,105 @@ export class SekaiStageRenderer {
         ctx.closePath();
         ctx.fill();
 
-        // 2. White-hot luminous core shaft rising from the struck pad
-        const corePillar = ctx.createLinearGradient(0, jSpan.y, 0, pTopY + pillarH * 0.22);
-        corePillar.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.95, strength * 1.35)).toFixed(3)})`);
-        corePillar.addColorStop(0.3, `rgba(${rgb}, ${(strength * 0.72).toFixed(3)})`);
-        corePillar.addColorStop(1, 'rgba(255, 255, 255, 0)');
-        ctx.fillStyle = corePillar;
-        ctx.beginPath();
-        ctx.moveTo(jSpan.cx - coreW * 0.5, jSpan.y + 4);
-        ctx.lineTo(jSpan.cx + coreW * 0.5, jSpan.y + 4);
-        ctx.lineTo(jSpan.cx + coreW * 0.16, pTopY + pillarH * 0.22);
-        ctx.lineTo(jSpan.cx - coreW * 0.16, pTopY + pillarH * 0.22);
-        ctx.closePath();
-        ctx.fill();
+        // 2. Selectable Skyward Light-Pillar Shape Core (5 paid styles!)
+        if (st.beamShape === 'lightning_bolt') {
+          // 🌩️ Jagged crackling electric lightning bolt zig-zagging skyward
+          const segs = 11;
+          const drawBolt = (col: string, lw: number, jitterAmp: number, phaseOff: number) => {
+            ctx.strokeStyle = col;
+            ctx.lineWidth = lw;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(jSpan.cx, jSpan.y);
+            for (let s = 1; s <= segs; s++) {
+              const frac = s / segs;
+              const by = jSpan.y - pillarH * frac;
+              const zig = Math.sin(nowSec * 38 + s * 2.7 + lane * 4.1 + phaseOff) * pillarW * jitterAmp * (1 - frac * 0.35);
+              ctx.lineTo(jSpan.cx + zig, by);
+            }
+            ctx.stroke();
+          };
+          drawBolt(`rgba(${rgb}, ${Math.min(1, strength * 1.4).toFixed(3)})`, 7.5, 0.32, 0);
+          drawBolt('#ffffff', 2.4, 0.32, 0);
+          drawBolt(`rgba(${rgb}, ${(strength * 0.85).toFixed(3)})`, 2.0, 0.46, 2.1);
+        } else if (st.beamShape === 'plasma_helix') {
+          // 🧬 Double-helix intertwined neon energy ribbons spiraling upward
+          const steps = 18;
+          for (const sign of [-1, 1]) {
+            ctx.strokeStyle = sign > 0 ? '#ffffff' : `rgba(${rgb}, ${Math.min(1, strength * 1.4).toFixed(3)})`;
+            ctx.lineWidth = sign > 0 ? 2.8 : 4.2;
+            ctx.beginPath();
+            for (let s = 0; s <= steps; s++) {
+              const frac = s / steps;
+              const by = jSpan.y - pillarH * frac;
+              const amp = pillarW * 0.34 * (1 - frac * 0.45);
+              const bx = jSpan.cx + Math.sin(frac * Math.PI * 5 - nowSec * 14 + lane) * amp * sign;
+              if (s === 0) ctx.moveTo(bx, by);
+              else ctx.lineTo(bx, by);
+            }
+            ctx.stroke();
+          }
+        } else if (st.beamShape === 'cyber_prism') {
+          // 🔷 Geometric stacked glowing diamond chevrons ascending rapidly up the shaft
+          const ringCount = 6;
+          for (let r = 0; r < ringCount; r++) {
+            const frac = ((r / ringCount) + (nowSec * 2.4) % 1) % 1;
+            const by = jSpan.y - pillarH * frac;
+            const rw = pillarW * (0.42 - frac * 0.22);
+            const rh = 11 * (1 - frac * 0.4);
+            ctx.globalAlpha = (1 - frac) * Math.min(1, strength * 1.5);
+            ctx.strokeStyle = r % 2 === 0 ? '#ffffff' : laneHex[lane];
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(jSpan.cx, by - rh);
+            ctx.lineTo(jSpan.cx + rw, by);
+            ctx.lineTo(jSpan.cx, by + rh);
+            ctx.lineTo(jSpan.cx - rw, by);
+            ctx.closePath();
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        } else if (st.beamShape === 'aurora_flame') {
+          // 🔥 Undulating multi-hue aurora flame tongue roaring skyward + rising embers
+          const hue = Math.round((nowSec * 180 + lane * 115) % 360);
+          const auroraGrad = ctx.createLinearGradient(0, jSpan.y, 0, pTopY);
+          auroraGrad.addColorStop(0, '#ffffff');
+          auroraGrad.addColorStop(0.28, `hsl(${hue}, 95%, 64%)`);
+          auroraGrad.addColorStop(0.68, `hsl(${(hue + 75) % 360}, 92%, 58%)`);
+          auroraGrad.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = auroraGrad;
+          ctx.globalAlpha = Math.min(0.95, strength * 1.25);
+          ctx.beginPath();
+          ctx.moveTo(jSpan.cx - pillarW * 0.42, jSpan.y + 4);
+          for (let s = 1; s <= 10; s++) {
+            const frac = s / 10;
+            const sway = Math.sin(nowSec * 12 + frac * 6 + lane) * pillarW * 0.14;
+            ctx.lineTo(jSpan.cx - pillarW * (0.42 * (1 - frac * 0.72)) + sway, jSpan.y - pillarH * frac);
+          }
+          for (let s = 10; s >= 0; s--) {
+            const frac = s / 10;
+            const sway = Math.sin(nowSec * 12 + frac * 6 + lane + 0.9) * pillarW * 0.14;
+            ctx.lineTo(jSpan.cx + pillarW * (0.42 * (1 - frac * 0.72)) + sway, jSpan.y - pillarH * frac);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        } else {
+          // ⚡ Classic white-hot luminous core shaft rising from the struck pad
+          const corePillar = ctx.createLinearGradient(0, jSpan.y, 0, pTopY + pillarH * 0.22);
+          corePillar.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.95, strength * 1.35)).toFixed(3)})`);
+          corePillar.addColorStop(0.3, `rgba(${rgb}, ${(strength * 0.72).toFixed(3)})`);
+          corePillar.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = corePillar;
+          ctx.beginPath();
+          ctx.moveTo(jSpan.cx - coreW * 0.5, jSpan.y + 4);
+          ctx.lineTo(jSpan.cx + coreW * 0.5, jSpan.y + 4);
+          ctx.lineTo(jSpan.cx + coreW * 0.16, pTopY + pillarH * 0.22);
+          ctx.lineTo(jSpan.cx - coreW * 0.16, pTopY + pillarH * 0.22);
+          ctx.closePath();
+          ctx.fill();
+        }
 
         // 3. Intense radiant flare pool at the base of the light pillar
         const baseFlare = ctx.createRadialGradient(jSpan.cx, jSpan.y, 2, jSpan.cx, jSpan.y, pillarW * 0.65);
