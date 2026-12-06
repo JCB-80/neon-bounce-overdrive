@@ -1,4 +1,5 @@
 import type { IapProductSpec } from '../config/gameConfig';
+import { fmtPrice, locIap, pick } from '../i18n/i18n';
 
 export interface PurchaseResult {
   ok: boolean;
@@ -57,31 +58,41 @@ export class BillingAdapter {
               };
               window.addEventListener('pulse-billing-result', onResult as EventListener);
             });
+            const lp = locIap(product.sku, product.title, product.desc, product.badge);
             return ok
-              ? { ok: true, transactionId: `GP_${Date.now()}`, message: `${product.title} Google Play 결제가 완료되었습니다!` }
-              : { ok: false, message: '결제가 취소되었습니다.' };
+              ? { ok: true, transactionId: `GP_${Date.now()}`, message: pick(`${lp.title} Google Play 결제가 완료되었습니다!`, `${lp.title} purchased via Google Play!`, `${lp.title}のGoogle Play決済が完了しました！`) }
+              : { ok: false, message: pick('결제가 취소되었습니다.', 'Purchase cancelled.', '決済がキャンセルされました。') };
           }
         } catch {
-          return { ok: false, message: 'Google Play 결제 연동 중 오류가 발생했습니다.' };
+          return { ok: false, message: pick('Google Play 결제 연동 중 오류가 발생했습니다.', 'Google Play Billing error.', 'Google Play決済エラーが発生しました。') };
         }
       }
       return {
         ok: false,
-        message: 'Google Play 스토어 상품 정보를 불러오는 중입니다. Play 스토어 설치 버전 및 네트워크 연결을 확인해 주세요.',
+        message: pick(
+          'Google Play 스토어 상품 정보를 불러오는 중입니다. Play 스토어 설치 버전 및 네트워크 연결을 확인해 주세요.',
+          'Loading Google Play Store products. Please check your connection and Play Store install.',
+          'Google Playストアの商品情報を読み込み中です。接続環境をご確認ください。'
+        ),
       };
     }
 
     // Web preview checkout confirmation (browser preview only — never used in Android Play build)
+    const lp = locIap(product.sku, product.title, product.desc, product.badge);
     const confirmed = window.confirm(
-      `[스토어 결제 확인]\n\n상품: ${product.title}\n금액: ${product.priceLabel}\n혜택: ${product.desc}\n\n결제를 진행하시겠습니까? (웹 테스트 모드)`
+      pick(
+        `[스토어 결제 확인]\n\n상품: ${lp.title}\n금액: ${fmtPrice(product.priceLabel)}\n혜택: ${lp.desc}\n\n결제를 진행하시겠습니까? (웹 테스트 모드)`,
+        `[Store Checkout Preview]\n\nItem: ${lp.title}\nPrice: ${fmtPrice(product.priceLabel)}\nBenefits: ${lp.desc}\n\nProceed with purchase? (Web preview)`,
+        `[ストア決済確認]\n\n商品: ${lp.title}\n価格: ${fmtPrice(product.priceLabel)}\n特典: ${lp.desc}\n\n購入しますか？(Webプレビュー)`
+      )
     );
     if (!confirmed) {
-      return { ok: false, message: '결제가 취소되었습니다.' };
+      return { ok: false, message: pick('결제가 취소되었습니다.', 'Purchase cancelled.', '決済がキャンセルされました。') };
     }
     return {
       ok: true,
       transactionId: `WEB_${Date.now().toString(36).toUpperCase()}`,
-      message: `${product.title} 구매가 완료되었습니다!`,
+      message: pick(`${lp.title} 구매가 완료되었습니다!`, `${lp.title} purchase complete!`, `${lp.title}を購入しました！`),
     };
   }
 
