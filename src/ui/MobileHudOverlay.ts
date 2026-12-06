@@ -618,7 +618,7 @@ export class MobileHudOverlay {
       <div style="display:flex;flex-direction:column;">
         <div class="nb-topbar">
           <div class="nb-brand-wrap">
-            <div class="nb-brand">PULSE STAGE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
+            <div class="nb-brand">PULSELANE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
             <div class="nb-sub">🛡️${save.shields} · ⚡${save.reviveTickets}</div>
           </div>
           <div class="nb-pills">
