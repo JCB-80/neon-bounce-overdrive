@@ -7,21 +7,102 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.webkit.WebViewAssetLoader;
 import androidx.webkit.WebViewClientCompat;
+import com.android.billingclient.api.AcknowledgePurchaseParams;
+import com.android.billingclient.api.BillingClient;
+import com.android.billingclient.api.BillingClientStateListener;
+import com.android.billingclient.api.BillingFlowParams;
+import com.android.billingclient.api.BillingResult;
+import com.android.billingclient.api.ConsumeParams;
+import com.android.billingclient.api.PendingPurchasesParams;
+import com.android.billingclient.api.ProductDetails;
+import com.android.billingclient.api.Purchase;
+import com.android.billingclient.api.PurchasesUpdatedListener;
+import com.android.billingclient.api.QueryProductDetailsParams;
+import com.android.billingclient.api.QueryPurchasesParams;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements PurchasesUpdatedListener {
     private WebView webView;
+    private BillingClient billingClient;
+    private final Map<String, ProductDetails> livePlayProducts = new HashMap<>();
+    private String pendingSku = null;
+
+    private static final List<String> ALL_SKUS = Arrays.asList(
+        "nb_remove_ads_forever",
+        "nb_concert_stage_pack",
+        "nb_season_pass_s1",
+        "nb_vip_pass_forever",
+        "nb_emergency_pack_1200",
+        "nb_gems_200",
+        "nb_gems_750",
+        "nb_gems_2000",
+        "nb_gems_5000"
+    );
+
+    private static final Set<String> CONSUMABLE_SKUS = new HashSet<>(Arrays.asList(
+        "nb_emergency_pack_1200",
+        "nb_gems_200",
+        "nb_gems_750",
+        "nb_gems_2000",
+        "nb_gems_5000"
+    ));
+
+    public class AndroidBillingBridge {
+        @JavascriptInterface
+        public boolean hasLiveProduct(String sku) {
+            synchronized (livePlayProducts) {
+                return billingClient != null && billingClient.isReady() && livePlayProducts.containsKey(sku);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean launchPlayPurchase(String sku) {
+            final ProductDetails details;
+            synchronized (livePlayProducts) {
+                details = livePlayProducts.get(sku);
+            }
+            if (billingClient == null || !billingClient.isReady() || details == null) {
+                return false;
+            }
+            pendingSku = sku;
+            runOnUiThread(() -> {
+                BillingFlowParams.ProductDetailsParams pdp =
+                    BillingFlowParams.ProductDetailsParams.newBuilder()
+                        .setProductDetails(details)
+                        .build();
+                BillingFlowParams flowParams =
+                    BillingFlowParams.newBuilder()
+                        .setProductDetailsParamsList(Collections.singletonList(pdp))
+                        .build();
+                BillingResult res = billingClient.launchBillingFlow(MainActivity.this, flowParams);
+                if (res.getResponseCode() != BillingClient.BillingResponseCode.OK) {
+                    notifyJsBillingResult(sku, false);
+                }
+            });
+            return true;
+        }
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -67,11 +148,19 @@ public class MainActivity extends AppCompatActivity {
                 }
                 return super.shouldInterceptRequest(view, request);
             }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                restoreOwnedPurchases();
+            }
         });
         webView.setWebChromeClient(new WebChromeClient());
+        webView.addJavascriptInterface(new AndroidBillingBridge(), "AndroidBilling");
 
         setContentView(webView);
         applyImmersiveFullscreen();
+        initBillingClient();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -86,6 +175,118 @@ public class MainActivity extends AppCompatActivity {
         });
 
         webView.loadUrl("https://appassets.androidplatform.net/index.html");
+    }
+
+    private void initBillingClient() {
+        billingClient = BillingClient.newBuilder(this)
+            .setListener(this)
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()
+            )
+            .build();
+
+        billingClient.startConnection(new BillingClientStateListener() {
+            @Override
+            public void onBillingSetupFinished(@NonNull BillingResult billingResult) {
+                if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK) {
+                    queryStoreProducts();
+                    restoreOwnedPurchases();
+                }
+            }
+
+            @Override
+            public void onBillingServiceDisconnected() {
+            }
+        });
+    }
+
+    private void queryStoreProducts() {
+        if (billingClient == null || !billingClient.isReady()) return;
+        List<QueryProductDetailsParams.Product> productList = new ArrayList<>();
+        for (String sku : ALL_SKUS) {
+            productList.add(
+                QueryProductDetailsParams.Product.newBuilder()
+                    .setProductId(sku)
+                    .setProductType(BillingClient.ProductType.INAPP)
+                    .build()
+            );
+        }
+        QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
+            .setProductList(productList)
+            .build();
+        billingClient.queryProductDetailsAsync(params, (result, detailsList) -> {
+            if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && detailsList != null) {
+                synchronized (livePlayProducts) {
+                    livePlayProducts.clear();
+                    for (ProductDetails d : detailsList) {
+                        livePlayProducts.put(d.getProductId(), d);
+                    }
+                }
+            }
+        });
+    }
+
+    private void restoreOwnedPurchases() {
+        if (billingClient == null || !billingClient.isReady()) return;
+        billingClient.queryPurchasesAsync(
+            QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),
+            (result, purchases) -> {
+                if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+                    for (Purchase p : purchases) {
+                        if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                            handleVerifiedPurchase(p);
+                        }
+                    }
+                }
+            }
+        );
+    }
+
+    @Override
+    public void onPurchasesUpdated(@NonNull BillingResult billingResult, List<Purchase> purchases) {
+        if (billingResult.getResponseCode() == BillingClient.BillingResponseCode.OK && purchases != null) {
+            for (Purchase p : purchases) {
+                if (p.getPurchaseState() == Purchase.PurchaseState.PURCHASED) {
+                    handleVerifiedPurchase(p);
+                }
+            }
+        } else if (pendingSku != null) {
+            String failedSku = pendingSku;
+            pendingSku = null;
+            notifyJsBillingResult(failedSku, false);
+        }
+    }
+
+    private void handleVerifiedPurchase(Purchase purchase) {
+        if (billingClient == null) return;
+        for (String sku : purchase.getProducts()) {
+            if (CONSUMABLE_SKUS.contains(sku)) {
+                ConsumeParams cp = ConsumeParams.newBuilder()
+                    .setPurchaseToken(purchase.getPurchaseToken())
+                    .build();
+                billingClient.consumeAsync(cp, (res, token) -> notifyJsBillingResult(sku, true));
+            } else if (!purchase.isAcknowledged()) {
+                AcknowledgePurchaseParams ap = AcknowledgePurchaseParams.newBuilder()
+                    .setPurchaseToken(purchase.getPurchaseToken())
+                    .build();
+                billingClient.acknowledgePurchase(ap, res -> notifyJsBillingResult(sku, true));
+            } else {
+                notifyJsBillingResult(sku, true);
+            }
+        }
+    }
+
+    private void notifyJsBillingResult(final String sku, final boolean ok) {
+        final String safeSku = sku.replace("'", "");
+        if (sku.equals(pendingSku)) pendingSku = null;
+        runOnUiThread(() -> {
+            if (webView != null) {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('pulse-billing-result', { detail: { sku: '" + safeSku + "', ok: " + ok + " } }));",
+                    null
+                );
+            }
+        });
     }
 
     @Override
@@ -119,6 +320,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (billingClient != null) {
+            try { billingClient.endConnection(); } catch (Exception ignored) {}
+        }
         if (webView != null) {
             webView.destroy();
             webView = null;

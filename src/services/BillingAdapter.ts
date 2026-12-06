@@ -13,11 +13,14 @@ export interface RewardAdResult {
 }
 
 interface NativeBillingBridge {
+  hasLiveProduct?: (sku: string) => boolean;
+  launchPlayPurchase?: (sku: string) => boolean;
   purchase?: (sku: string) => Promise<boolean> | boolean;
 }
 
 interface NativeAdBridge {
   showRewarded?: (placement: string) => Promise<boolean> | boolean;
+  setBannerVisible?: (visible: boolean) => void;
 }
 
 declare global {
@@ -34,6 +37,34 @@ declare global {
  */
 export class BillingAdapter {
   async purchaseProduct(product: IapProductSpec): Promise<PurchaseResult> {
+    // 1. Real Google Play BillingClient v7 bridge (when live SKU is loaded from Play Store)
+    if (window.AndroidBilling?.hasLiveProduct?.(product.sku) && window.AndroidBilling?.launchPlayPurchase) {
+      try {
+        const started = window.AndroidBilling.launchPlayPurchase(product.sku);
+        if (started) {
+          const ok = await new Promise<boolean>((resolve) => {
+            const timeout = window.setTimeout(() => {
+              window.removeEventListener('pulse-billing-result', onResult as EventListener);
+              resolve(false);
+            }, 60000);
+            const onResult = (ev: CustomEvent<{ sku: string; ok: boolean }>) => {
+              if (ev.detail?.sku === product.sku) {
+                window.clearTimeout(timeout);
+                window.removeEventListener('pulse-billing-result', onResult as EventListener);
+                resolve(!!ev.detail.ok);
+              }
+            };
+            window.addEventListener('pulse-billing-result', onResult as EventListener);
+          });
+          return ok
+            ? { ok: true, transactionId: `GP_${Date.now()}`, message: `${product.title} Google Play 결제가 완료되었습니다!` }
+            : { ok: false, message: '결제가 취소되었습니다.' };
+        }
+      } catch {
+        return { ok: false, message: 'Google Play 결제 연동 중 오류가 발생했습니다.' };
+      }
+    }
+
     if (window.AndroidBilling?.purchase) {
       try {
         const ok = await window.AndroidBilling.purchase(product.sku);

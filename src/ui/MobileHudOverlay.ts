@@ -197,6 +197,9 @@ export class MobileHudOverlay {
       .nb-dock-btn { padding: 9px 4px; border-radius: 14px; background: rgba(10,16,38,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.3); font-size: 11px; font-weight: 800; backdrop-filter: blur(10px); display: flex; flex-direction: column; align-items: center; gap: 2px; }
       .nb-dock-btn.shop { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; }
       .nb-dock-btn.gem { background: rgba(16,185,129,0.2); border-color: rgba(52,211,153,0.55); color: #6ee7b7; }
+      .nb-banner-ad { pointer-events: auto; margin-top: 7px; height: 48px; padding: 0 10px; border-radius: 12px; background: linear-gradient(90deg, rgba(15,23,42,0.92), rgba(30,41,59,0.88)); border: 1px solid rgba(148,163,184,0.28); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .nb-banner-ad-tag { font-size: 9px; font-weight: 900; padding: 2px 5px; border-radius: 4px; background: rgba(250,204,21,0.22); color: #fde047; border: 1px solid rgba(250,204,21,0.45); flex-shrink: 0; }
+      .nb-banner-remove { padding: 4px 8px; border-radius: 8px; background: rgba(244,63,94,0.22); border: 1px solid rgba(244,63,94,0.5); color: #fecdd3; font-size: 10px; font-weight: 900; flex-shrink: 0; }
       .nb-sec-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; min-height: 44px; line-height: 1.2; text-align: center; padding: 12px 10px; border-radius: 14px; background: rgba(15,23,42,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.34); font-size: 13px; font-weight: 800; backdrop-filter: blur(8px); }
       .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; }
       .nb-shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px; border-radius: 12px; background: rgba(30,41,59,0.78); border: 1px solid rgba(148,163,184,0.22); text-align: left; }
@@ -505,6 +508,7 @@ export class MobileHudOverlay {
     this.ingameEl.classList.toggle('nb-hidden', state !== 'PLAYING' && state !== 'FEVER');
     this.reviveEl.classList.toggle('nb-hidden', state !== 'REVIVE_PROMPT');
     this.resultEl.classList.toggle('nb-hidden', state !== 'RESULT');
+    window.AndroidAds?.setBannerVisible?.(state === 'LOBBY' && !this.storage.getSave().adFreePass);
     if (state === 'PLAYING') {
       this.swipeHintEl.innerHTML = this.selectedTrackId === 'st01_funky_overdrive'
         ? '<strong>노트가 흰 선에 닿으면 같은 칸을 눌러요</strong><small>왼쪽 → 가운데 → 오른쪽부터 한 칸씩 연습</small>'
@@ -513,6 +517,16 @@ export class MobileHudOverlay {
     if (state === 'LOBBY') {
       this.renderLobby();
     }
+  }
+
+  private getFunRankTitle(rank: number): { label: string; color: string } {
+    if (rank <= 1) return { label: '👑 신의손 1위', color: '#fde047' };
+    if (rank === 2) return { label: '⚡ 빛의손가락 2위', color: '#67e8f9' };
+    if (rank === 3) return { label: '🔥 리듬괴물 3위', color: '#f472b6' };
+    if (rank <= 5) return { label: `🎸 스테이지 에이스 #${rank}위`, color: '#fb923c' };
+    if (rank <= 10) return { label: `✨ 네온 챌린저 #${rank}위`, color: '#a78bfa' };
+    if (rank <= 15) return { label: `🎧 리듬 유망주 #${rank}위`, color: '#38bdf8' };
+    return { label: `🐣 하찮은손 #${rank}위`, color: '#cbd5e1' };
   }
 
   renderLobby(fetchServer = true): void {
@@ -580,7 +594,7 @@ export class MobileHudOverlay {
             <div style="min-width:0;">
               <div style="font-size:10px;font-weight:800;color:#94a3b8;letter-spacing:0.4px;">🌐 ${srv ? '서버 실시간' : '로컬'} 전체 랭킹</div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:1px;">
-                <strong style="font-size:22px;line-height:1;font-weight:900;font-style:italic;background:linear-gradient(90deg,#ffffff,#fde047,#fb923c);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 8px rgba(250,204,21,0.5));">#${myServerTotalRank}위</strong>
+                <strong style="font-size:19px;line-height:1.1;font-weight:900;font-style:italic;color:${this.getFunRankTitle(myServerTotalRank).color};text-shadow:0 0 12px rgba(250,204,21,0.45);">${this.getFunRankTitle(myServerTotalRank).label}</strong>
                 <span style="font-size:11px;font-weight:800;color:#cbd5e1;">/ ${totalPlayersCount}명</span>
                 ${
                   save.equippedTitle !== 'none'
@@ -637,8 +651,23 @@ export class MobileHudOverlay {
           <button class="nb-btn nb-dock-btn" id="nb-rank-btn"><span style="font-size:15px;">🏆</span><span>랭킹</span></button>
           <button class="nb-btn nb-dock-btn gem" id="nb-reward-btn" ${freeGemSt.ok ? '' : 'style="opacity:0.55;"'}><span style="font-size:15px;">🎁</span><span>${freeGemLabel.replace('🎁 ', '')}</span></button>
         </div>
+        ${
+          save.adFreePass
+            ? ''
+            : `<div class="nb-banner-ad" id="nb-banner-ad">
+                <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+                  <span class="nb-banner-ad-tag">AD</span>
+                  <div style="min-width:0;">
+                    <div style="font-size:11px;font-weight:800;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">스폰서 배너 광고 영역 (AdMob 320×50)</div>
+                    <div style="font-size:9.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">광고 제거 패스 구매 시 즉시 영구 삭제</div>
+                  </div>
+                </div>
+                <button class="nb-btn nb-banner-remove" id="nb-banner-remove-btn">🚫 제거</button>
+              </div>`
+        }
       </div>
     `;
+    window.AndroidAds?.setBannerVisible?.(!save.adFreePass);
 
     // Smoothly center the currently selected album card in the horizontal carousel
     const selCard = this.lobbyEl.querySelector<HTMLElement>('.nb-album-card.selected');
@@ -704,6 +733,10 @@ export class MobileHudOverlay {
     this.lobbyEl.querySelector('#nb-reward-btn')!.addEventListener('click', async () => {
       await this.cb.onClaimVoluntaryReward();
       this.renderLobby();
+    });
+    this.lobbyEl.querySelector('#nb-banner-remove-btn')?.addEventListener('click', () => {
+      this.shopNotice = '🚫 광고 제거 패스(₩2,900) 또는 VIP 패스 구매 시 배너·리워드 광고가 영구 제거됩니다!';
+      this.openModal('SHOP');
     });
   }
 
@@ -944,7 +977,7 @@ export class MobileHudOverlay {
           <button class="nb-btn nb-tab ${this.rankTab === 'TOTAL' ? 'active' : ''}" id="nb-rtab-total">👑 20스테이지 통합</button>
         </div>
         <div style="font-size:12px;color:#94a3b8;">
-          ${this.rankTab === 'TOTAL' ? '20곡 합산 총점 랭킹' : `선택 곡: <strong style="color:#38bdf8;">ST.${String(tr.stageNo).padStart(2, '0')} ${tr.title}</strong>`} · 내 순위: <strong style="color:#facc15;">#${myRank}위</strong>
+          ${this.rankTab === 'TOTAL' ? '20곡 합산 총점 랭킹' : `선택 곡: <strong style="color:#38bdf8;">ST.${String(tr.stageNo).padStart(2, '0')} ${tr.title}</strong>`} · 내 순위: <strong style="color:${this.getFunRankTitle(myRank).color};">${this.getFunRankTitle(myRank).label}</strong>
         </div>
         <div style="display:flex;flex-direction:column;gap:5px;max-height:260px;overflow-y:auto;">
           ${rows
@@ -1484,7 +1517,7 @@ export class MobileHudOverlay {
         </div>
         <div id="nb-res-score-roll" style="font-size:40px;font-weight:900;letter-spacing:0.5px;background:linear-gradient(90deg,#ffffff,#67e8f9,#fde047);-webkit-background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(56,189,248,0.55));">0</div>
         <div class="nb-res-pills">
-          <span class="nb-res-pill" style="color:#fde047;border-color:rgba(250,204,21,0.5);">🏆 #${myRank}위</span>
+          <span class="nb-res-pill" style="color:${this.getFunRankTitle(myRank).color};border-color:rgba(250,204,21,0.5);">${this.getFunRankTitle(myRank).label}</span>
           <span class="nb-res-pill" style="color:#f472b6;border-color:rgba(244,114,182,0.5);">🔥 ${res.maxCombo} COMBO</span>
           <span class="nb-res-pill" style="color:#67e8f9;border-color:rgba(34,211,238,0.5);">🎯 ${accPct}%</span>
           <span class="nb-res-pill" style="color:#6ee7b7;border-color:rgba(52,211,153,0.55);background:rgba(16,185,129,0.22);">💎 +${res.gemsEarned}</span>
