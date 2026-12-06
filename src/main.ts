@@ -755,6 +755,13 @@ class NeonBounceSekaiApp {
     const isFC = this.goods === 0 && this.bads === 0 && this.misses === 0;
     const isAP = isFC && this.greats === 0;
 
+    let ghostDelta: number | null = null;
+    if (this.activeMode === 'GHOST_RACE') {
+      const targetScore = Math.max(12000, this.storage.getSave().highScores[stage.track.id] || 0);
+      const expectedGhostScore = Math.round(targetScore * Math.min(1, songTime / duration));
+      ghostDelta = Math.round(this.score - expectedGhostScore);
+    }
+
     this.bus.emit('hud:update', {
       score: this.score,
       rank: liveRank.rank,
@@ -769,7 +776,7 @@ class NeonBounceSekaiApp {
       shields: this.getAvailableShields(),
       speedMult: this.speedMult,
       audioSuspended: this.clock.isAudioSuspended(),
-      ghostDelta: null,
+      ghostDelta,
     });
 
     this.renderer.renderFrame(dtSec, {

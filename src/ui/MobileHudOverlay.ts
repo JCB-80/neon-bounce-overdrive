@@ -535,11 +535,12 @@ export class MobileHudOverlay {
     const srv = this.serverRank.getCached();
     if (fetchServer) void this.syncServerRank();
 
-    const modeTabs: Array<{ id: GameModeId; label: string }> = [
-      { id: 'STAGE_TOUR', label: '🎵 스테이지 투어' },
-      { id: 'GHOST_RACE', label: '👻 1v1 고스트' },
-      { id: 'OVERDRIVE_ENDLESS', label: '⚡ 무한 모드' },
+    const modeTabs: Array<{ id: GameModeId; label: string; desc: string }> = [
+      { id: 'STAGE_TOUR', label: '🎵 투어', desc: '🎵 1곡 완주 모드 · 클리어하고 S+ 랭크 & 서버 순위 도전!' },
+      { id: 'GHOST_RACE', label: '👻 고스트', desc: '👻 1:1 기록 대결 · 내 최고 기록과 실시간 점수 차이 경쟁!' },
+      { id: 'OVERDRIVE_ENDLESS', label: '⚡ 무한', desc: '⚡ 무한 가속 챌린지 · 끝없이 반복되며 1바퀴마다 속도 +5% 상승!' },
     ];
+    const activeModeSpec = modeTabs.find((m) => m.id === this.selectedMode) || modeTabs[0];
 
     const carouselHtml = BUILTIN_TRACKS.map((t: TrackSpec) => {
       const best = save.highScores[t.id] || 0;
@@ -618,10 +619,11 @@ export class MobileHudOverlay {
           ${modeTabs
             .map(
               (m) =>
-                `<button class="nb-btn nb-tab ${this.selectedMode === m.id ? 'active' : ''}" data-mode="${m.id}">${m.label.replace(' 스테이지 투어', ' 투어').replace(' 1v1 고스트', ' 고스트').replace(' 무한 모드', ' 무한')}</button>`
+                `<button class="nb-btn nb-tab ${this.selectedMode === m.id ? 'active' : ''}" data-mode="${m.id}">${m.label}</button>`
             )
             .join('')}
         </div>
+        <div style="margin-top:5px;padding:5px 10px;border-radius:10px;background:rgba(6,10,28,0.74);border:1px solid rgba(56,189,248,0.32);font-size:10.5px;font-weight:800;color:#bae6fd;text-align:center;backdrop-filter:blur(8px);">${activeModeSpec.desc}</div>
       </div>
 
       <div class="nb-arena-showcase">
