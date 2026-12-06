@@ -7,7 +7,7 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.haman.neonbounce'
+        applicationId 'com.haman.pulselane'
         minSdk 24
         targetSdk 35
         versionCode 252
@@ -16,13 +16,18 @@ android {
 
     signingConfigs {
         release {
-            def ksPath = System.getenv('PULSE_KEYSTORE_PATH') ?: 'H:/내 드라이브/20.스크래핑/구글안티그레비티작업용/PlayConsole_Keys/pulse-stage-upload.jks'
+            def propsFile = rootProject.file('keystore.properties')
+            def props = new Properties()
+            if (propsFile.exists()) {
+                propsFile.withInputStream { props.load(it) }
+            }
+            def ksPath = System.getenv('PULSE_KEYSTORE_PATH') ?: props.getProperty('storeFile') ?: 'H:/내 드라이브/20.스크래핑/구글안티그레비티작업용/PlayConsole_Keys/pulselane-upload.jks'
             def ksFile = file(ksPath)
             if (ksFile.exists()) {
                 storeFile ksFile
-                storePassword System.getenv('PULSE_KEYSTORE_PASS') ?: 'pulsestage2026!'
-                keyAlias System.getenv('PULSE_KEY_ALIAS') ?: 'pulse-stage-upload'
-                keyPassword System.getenv('PULSE_KEY_PASS') ?: 'pulsestage2026!'
+                storePassword System.getenv('PULSE_KEYSTORE_PASS') ?: props.getProperty('storePassword') ?: ''
+                keyAlias System.getenv('PULSE_KEY_ALIAS') ?: props.getProperty('keyAlias') ?: 'pulselane-upload'
+                keyPassword System.getenv('PULSE_KEY_PASS') ?: props.getProperty('keyPassword') ?: ''
             }
         }
     }
