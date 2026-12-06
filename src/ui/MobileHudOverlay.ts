@@ -156,49 +156,46 @@ export class MobileHudOverlay {
       .nb-res-star { display: inline-block; opacity: 0; animation: nb-star-pop 420ms cubic-bezier(.18,.95,.3,1.25) forwards; filter: drop-shadow(0 0 10px rgba(250,204,21,0.75)); }
       .nb-res-pills { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; margin: 2px 0; }
       .nb-res-pill { padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(15,23,42,0.78); border: 1px solid rgba(148,163,184,0.32); }
-      .nb-lobby { justify-content: space-between; padding: max(22px, env(safe-area-inset-top)) 13px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(4,7,20,0.82) 0%, rgba(4,7,20,0.22) 38%, rgba(4,7,20,0.52) 68%, rgba(4,7,20,0.88) 100%), url('./art/pulse-stage-lobby-v1.png') center 58% / cover no-repeat; background-color: #040714; }
-      .nb-topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 16px; background: linear-gradient(135deg, rgba(8,14,36,0.82), rgba(22,12,42,0.72)); border: 1px solid rgba(56,189,248,0.34); box-shadow: 0 0 22px rgba(56,189,248,0.16), inset 0 1px 0 rgba(255,255,255,0.12); backdrop-filter: blur(12px); }
-      .nb-brand-wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; }
-      .nb-brand { flex-shrink: 0; font-size: 20px; font-weight: 900; font-style: italic; letter-spacing: 1px; white-space: nowrap; background: linear-gradient(90deg,#22d3ee,#f472b6,#fde047,#22d3ee); background-size: 220% 100%; animation: nb-shimmer 4.5s linear infinite; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 0 10px rgba(56,189,248,0.45)); }
-      .nb-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; word-break: keep-all; font-size: 10px; color: #bae6fd; letter-spacing: 0.4px; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.32); }
+      .nb-lobby { justify-content: space-between; padding: max(18px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, rgba(4,7,20,0.62) 0%, rgba(4,7,20,0.06) 32%, rgba(4,7,20,0.18) 58%, rgba(4,7,20,0.88) 100%), url('./art/pulse-stage-lobby-v1.png') center 52% / cover no-repeat; background-color: #040714; }
+      .nb-topbar { display: flex; flex-direction: column; gap: 6px; padding: 7px 10px; border-radius: 16px; background: rgba(6,10,28,0.68); border: 1px solid rgba(56,189,248,0.34); box-shadow: 0 4px 20px rgba(0,0,0,0.38); backdrop-filter: blur(10px); }
+      .nb-brand-wrap { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; }
+      .nb-brand { flex-shrink: 0; font-size: 19px; font-weight: 900; font-style: italic; letter-spacing: 1px; white-space: nowrap; background: linear-gradient(90deg,#22d3ee,#f472b6,#fde047,#22d3ee); background-size: 220% 100%; animation: nb-shimmer 4.5s linear infinite; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 0 10px rgba(56,189,248,0.55)); }
+      .nb-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; color: #bae6fd; font-weight: 800; padding: 2px 7px; border-radius: 999px; background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.34); }
       .nb-pills { display: flex; width: 100%; justify-content: space-between; gap: 5px; align-items: center; }
-      .nb-pill { pointer-events: auto; background: rgba(10,16,38,0.82); border: 1px solid rgba(148,163,184,0.34); color: #f8fafc; border-radius: 999px; padding: 5px 10px; font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
-      .nb-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
-      .nb-tab { padding: 7px 2px; border-radius: 12px; font-size: clamp(10px, 2.85vw, 11px); letter-spacing: -0.3px; font-weight: 800; color: #cbd5e1; background: rgba(8,13,32,0.72); border: 1px solid rgba(148,163,184,0.24); backdrop-filter: blur(8px); }
-      .nb-tab.active { color: #050816; background: linear-gradient(135deg,#22d3ee,#f472b6,#fde047); border-color: transparent; box-shadow: 0 0 18px rgba(244,114,182,0.45); }
-      .nb-hero-stage { margin-top: 7px; padding: 9px 11px; border-radius: 15px; background: linear-gradient(120deg, rgba(14,116,144,0.34), rgba(131,24,67,0.34), rgba(146,64,14,0.28)); border: 1px solid rgba(244,114,182,0.48); box-shadow: 0 0 22px rgba(236,72,153,0.24), inset 0 1px 0 rgba(255,255,255,0.18); backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-      .nb-hero-disc { width: 38px; height: 38px; border-radius: 50%; flex-shrink: 0; background: conic-gradient(#22d3ee, #f472b6, #fbbf24, #22d3ee); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 16px rgba(56,189,248,0.55); animation: nb-disc-spin 6s linear infinite; }
-      .nb-hero-disc-inner { width: 16px; height: 16px; border-radius: 50%; background: #050816; border: 2px solid #ffffff; }
-      .nb-tracks { pointer-events: auto; flex: 1; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; margin: 8px 0; display: flex; flex-direction: column; gap: 7px; padding-right: 3px; scrollbar-width: thin; scrollbar-color: rgba(244,114,182,0.65) transparent; }
-      .nb-tracks::-webkit-scrollbar { width: 4px; }
-      .nb-tracks::-webkit-scrollbar-thumb { background: linear-gradient(180deg,#22d3ee,#f472b6,#fbbf24); border-radius: 99px; }
-      .nb-scroll-hint { text-align: center; font-size: 10px; font-weight: 800; color: #7dd3fc; padding: 6px 8px; border-radius: 10px; background: rgba(8,14,34,0.68); border: 1px dashed rgba(56,189,248,0.4); }
-      .nb-track { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 14px; border-radius: 14px; background: rgba(8,13,32,0.64); border: 1px solid rgba(148,163,184,0.22); backdrop-filter: blur(8px); text-align: left; color: #f8fafc; flex-shrink: 0; white-space: normal; overflow: hidden; }
-      .nb-track::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: linear-gradient(180deg,#22d3ee,#818cf8); opacity: 0.7; }
-      .nb-track.selected { border-color: #38bdf8; background: linear-gradient(125deg, rgba(14,116,144,0.48), rgba(157,23,77,0.34)); box-shadow: 0 0 22px rgba(56,189,248,0.42), inset 0 1px 0 rgba(255,255,255,0.2); }
-      .nb-track.selected::before { width: 5px; background: linear-gradient(180deg,#22d3ee,#f472b6,#fde047); opacity: 1; }
-      .nb-track-title { font-size: 13.5px; font-weight: 900; display: flex; align-items: center; gap: 6px; text-shadow: 0 1px 6px rgba(0,0,0,0.65); }
-      .nb-stage-tag { font-size: 10px; font-weight: 900; color: #67e8f9; background: rgba(34,211,238,0.18); border: 1px solid rgba(34,211,238,0.35); padding: 2px 6px; border-radius: 6px; }
-      .nb-track-meta { font-size: 10.5px; color: #cbd5e1; margin-top: 2px; }
-      .nb-badge { font-size: 10px; font-weight: 900; padding: 3px 8px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; word-break: keep-all; }
-      .nb-badge.EASY { background: rgba(16,185,129,0.24); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.45); }
-      .nb-badge.NORMAL { background: rgba(56,189,248,0.24); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45); }
-      .nb-badge.HARD { background: rgba(236,72,153,0.28); color: #f9a8d4; border: 1px solid rgba(244,114,182,0.55); }
-      .nb-badge.INSANE { background: linear-gradient(135deg, rgba(244,63,94,0.48), rgba(250,204,21,0.38)); color: #fef08a; border: 1px solid rgba(250,204,21,0.65); box-shadow: 0 0 10px rgba(244,63,94,0.4); }
-      .nb-lobby-rank { pointer-events: auto; margin-bottom: 7px; padding: 8px 10px; border-radius: 14px; background: linear-gradient(135deg, rgba(8,14,36,0.82), rgba(24,14,48,0.78)); border: 1px solid rgba(56,189,248,0.4); box-shadow: 0 0 16px rgba(56,189,248,0.16); backdrop-filter: blur(10px); cursor: pointer; }
-      .nb-lr-head { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 900; color: #fde047; margin-bottom: 5px; }
-      .nb-lr-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
-      .nb-lr-chip { padding: 5px 6px; border-radius: 9px; background: rgba(15,23,42,0.75); border: 1px solid rgba(148,163,184,0.2); font-size: 10px; overflow: hidden; }
-      .nb-lr-chip.me { background: rgba(56,189,248,0.24); border-color: #22d3ee; box-shadow: 0 0 10px rgba(34,211,238,0.28); }
-      .nb-lr-name { font-weight: 800; color: #e2e8f0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .nb-lr-score { font-weight: 900; color: #38bdf8; margin-top: 1px; }
-      .nb-lr-me-bar { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(148,163,184,0.18); display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 800; color: #bae6fd; }
-      .nb-mp3-btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 14px; background: linear-gradient(135deg, rgba(236,72,153,0.25), rgba(56,189,248,0.25)); border: 1px dashed rgba(244,114,182,0.7); color: #fdf2f8; font-weight: 800; font-size: 13px; }
-      .nb-cta-row { display: grid; grid-template-columns: 0.78fr 0.78fr 0.78fr 1.42fr; gap: 5px; }
-      .nb-play-btn { position: relative; overflow: hidden; padding: 14px 8px; border-radius: 16px; background: linear-gradient(115deg,#06b6d4 0%,#ec4899 52%,#f59e0b 100%); color: #fff; font-size: 16px; font-weight: 900; letter-spacing: 0.8px; text-shadow: 0 2px 8px rgba(0,0,0,0.45); box-shadow: 0 0 24px rgba(236,72,153,0.52), 0 6px 20px rgba(6,182,212,0.4); border: 1px solid rgba(255,255,255,0.42); }
-      .nb-play-btn::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.45), rgba(255,255,255,0)); animation: nb-cta-sweep 2.8s ease-in-out infinite; pointer-events: none; }
+      .nb-pill { pointer-events: auto; background: rgba(10,16,38,0.82); border: 1px solid rgba(148,163,184,0.34); color: #f8fafc; border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 800; white-space: nowrap; }
+      .nb-tabs { display: inline-grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 999px; background: rgba(6,10,28,0.72); border: 1px solid rgba(148,163,184,0.28); backdrop-filter: blur(10px); align-self: center; margin-top: 6px; }
+      .nb-tab { padding: 5px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; color: #cbd5e1; background: transparent; border: none; }
+      .nb-tab.active { color: #050816; background: linear-gradient(135deg,#22d3ee,#f472b6,#fde047); box-shadow: 0 0 14px rgba(244,114,182,0.55); }
+      /* Open-Stage Center Hero Showcase */
+      .nb-arena-showcase { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding-bottom: 10px; pointer-events: none; }
+      .nb-stage-stepper { pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+      .nb-step-arrow { width: 34px; height: 34px; border-radius: 50%; background: rgba(6,10,28,0.78); border: 1px solid rgba(56,189,248,0.45); color: #ffffff; font-size: 15px; font-weight: 900; display: flex; align-items: center; justify-content: center; backdrop-filter: blur(8px); box-shadow: 0 0 14px rgba(56,189,248,0.28); }
+      .nb-center-hero { flex: 1; max-width: 265px; padding: 11px 14px; border-radius: 20px; background: linear-gradient(145deg, rgba(8,14,38,0.78), rgba(32,12,52,0.74)); border: 1.5px solid rgba(244,114,182,0.58); box-shadow: 0 0 32px rgba(236,72,153,0.32), 0 0 18px rgba(34,211,238,0.24), inset 0 1px 0 rgba(255,255,255,0.24); backdrop-filter: blur(12px); text-align: center; }
+      .nb-hero-disc { width: 42px; height: 42px; margin: 0 auto 6px; border-radius: 50%; background: conic-gradient(#22d3ee, #f472b6, #fbbf24, #22d3ee); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 18px rgba(56,189,248,0.65); animation: nb-disc-spin 5.5s linear infinite; }
+      .nb-hero-disc-inner { width: 16px; height: 16px; border-radius: 50%; background: #050816; border: 2.5px solid #ffffff; }
+      /* Horizontal Swipeable Album Cover Carousel */
+      .nb-carousel { pointer-events: auto; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; padding: 4px 2px 8px; scrollbar-width: none; }
+      .nb-carousel::-webkit-scrollbar { display: none; }
+      .nb-album-card { scroll-snap-align: center; flex: 0 0 132px; padding: 9px 10px; border-radius: 15px; text-align: left; color: #f8fafc; position: relative; overflow: hidden; border: 1.2px solid rgba(148,163,184,0.28); backdrop-filter: blur(10px); transition: transform .16s, border-color .16s, box-shadow .16s; }
+      .nb-album-card.tier-0 { background: linear-gradient(145deg, rgba(13,148,136,0.44), rgba(190,24,93,0.34)); }
+      .nb-album-card.tier-1 { background: linear-gradient(145deg, rgba(2,132,199,0.44), rgba(109,40,217,0.38)); }
+      .nb-album-card.tier-2 { background: linear-gradient(145deg, rgba(219,39,119,0.48), rgba(8,145,178,0.38)); }
+      .nb-album-card.tier-3 { background: linear-gradient(145deg, rgba(217,119,6,0.52), rgba(190,18,60,0.46)); }
+      .nb-album-card.selected { transform: translateY(-3px) scale(1.03); border-color: #fde047; box-shadow: 0 0 20px rgba(250,204,21,0.5), inset 0 1px 0 rgba(255,255,255,0.4); }
+      .nb-stage-tag { font-size: 9.5px; font-weight: 900; color: #ffffff; background: rgba(2,6,23,0.55); border: 1px solid rgba(255,255,255,0.28); padding: 1.5px 6px; border-radius: 6px; }
+      .nb-badge { font-size: 9.5px; font-weight: 900; padding: 2px 7px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
+      .nb-badge.EASY { background: rgba(16,185,129,0.28); color: #6ee7b7; border: 1px solid rgba(52,211,153,0.55); }
+      .nb-badge.NORMAL { background: rgba(56,189,248,0.28); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.55); }
+      .nb-badge.HARD { background: rgba(236,72,153,0.32); color: #f9a8d4; border: 1px solid rgba(244,114,182,0.6); }
+      .nb-badge.INSANE { background: linear-gradient(135deg, rgba(244,63,94,0.55), rgba(250,204,21,0.45)); color: #fef08a; border: 1px solid rgba(250,204,21,0.75); }
+      .nb-play-btn { position: relative; overflow: hidden; width: 100%; padding: 15px 12px; border-radius: 18px; background: linear-gradient(110deg,#06b6d4 0%,#ec4899 52%,#f59e0b 100%); color: #fff; font-size: 18px; font-weight: 900; letter-spacing: 1px; text-shadow: 0 2px 10px rgba(0,0,0,0.45); box-shadow: 0 0 28px rgba(236,72,153,0.58), 0 8px 24px rgba(6,182,212,0.42); border: 1.5px solid rgba(255,255,255,0.5); }
+      .nb-play-btn::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; background: linear-gradient(90deg, rgba(255,255,255,0), rgba(255,255,255,0.52), rgba(255,255,255,0)); animation: nb-cta-sweep 2.6s ease-in-out infinite; pointer-events: none; }
+      .nb-dock-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 7px; }
+      .nb-dock-btn { padding: 9px 4px; border-radius: 14px; background: rgba(10,16,38,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.3); font-size: 11px; font-weight: 800; backdrop-filter: blur(10px); display: flex; flex-direction: column; align-items: center; gap: 2px; }
+      .nb-dock-btn.shop { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; }
+      .nb-dock-btn.gem { background: rgba(16,185,129,0.2); border-color: rgba(52,211,153,0.55); color: #6ee7b7; }
       .nb-sec-btn { padding: 13px 4px; border-radius: 14px; background: rgba(15,23,42,0.84); color: #f1f5f9; border: 1px solid rgba(148,163,184,0.34); font-size: 11px; font-weight: 800; backdrop-filter: blur(8px); }
-      .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; box-shadow: 0 0 12px rgba(250,204,21,0.22); }
+      .nb-shop-btn { background: linear-gradient(135deg, rgba(250,204,21,0.28), rgba(244,63,94,0.26)); border-color: rgba(250,204,21,0.65); color: #fef08a; }
       .nb-shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 11px; border-radius: 12px; background: rgba(30,41,59,0.78); border: 1px solid rgba(148,163,184,0.22); text-align: left; }
       .nb-shop-row.vip { background: linear-gradient(135deg, rgba(250,204,21,0.2), rgba(244,63,94,0.18)); border-color: rgba(250,204,21,0.65); }
       .nb-buy-pill { padding: 7px 11px; border-radius: 10px; background: linear-gradient(135deg,#38bdf8,#818cf8); color: #0f172a; font-size: 11px; font-weight: 900; white-space: nowrap; flex-shrink: 0; }
@@ -526,88 +523,55 @@ export class MobileHudOverlay {
       { id: 'OVERDRIVE_ENDLESS', label: '⚡ 무한 모드' },
     ];
 
-    const tracksHtml = BUILTIN_TRACKS.map((t: TrackSpec) => {
+    const carouselHtml = BUILTIN_TRACKS.map((t: TrackSpec) => {
       const best = save.highScores[t.id] || 0;
       const sel = t.id === this.selectedTrackId ? 'selected' : '';
-      const spd = t.speedMult || GAME_CONFIG.DIFFICULTY_SPEED_MULT[t.difficulty];
       const stg = String(t.stageNo).padStart(2, '0');
-      const rankTag = best > 0 ? ` · 🏆#${this.buildTrackLeaderboard(t.id).myRank}` : '';
-      const tourneyTag =
-        t.id === WEEKLY_TOURNAMENT_TRACK_ID
-          ? `<span class="nb-stage-tag" style="color:#fde047;background:rgba(250,204,21,0.2);">🏆 주간대회</span>`
-          : '';
+      const tierIdx = t.stageNo >= 16 ? 3 : t.stageNo >= 11 ? 2 : t.stageNo >= 6 ? 1 : 0;
+      const tourneyBadge = t.id === WEEKLY_TOURNAMENT_TRACK_ID ? ' 🏆' : '';
       return `
-        <button class="nb-btn nb-track ${sel}" data-track="${t.id}">
-          <div>
-            <div class="nb-track-title"><span class="nb-stage-tag">ST.${stg}</span>${t.title}${tourneyTag}</div>
-            <div class="nb-track-meta">${t.genre} · ${t.bpm} BPM (${spd.toFixed(2)}x) · 최고 ${best.toLocaleString()}${rankTag}</div>
+        <button class="nb-btn nb-album-card tier-${tierIdx} ${sel}" data-track="${t.id}">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
+            <span class="nb-stage-tag">ST.${stg}${tourneyBadge}</span>
+            <span class="nb-badge ${t.difficulty}">${t.difficulty}</span>
           </div>
-          <span class="nb-badge ${t.difficulty}">${t.difficulty}</span>
+          <div style="font-size:12px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.title}</div>
+          <div style="font-size:9.5px;color:#e2e8f0;margin-top:3px;opacity:0.88;">${t.bpm} BPM · ${best > 0 ? best.toLocaleString() : 'NEW'}</div>
         </button>
       `;
     }).join('');
 
-    const selTrack = BUILTIN_TRACKS.find((t) => t.id === this.selectedTrackId) || BUILTIN_TRACKS[0];
+    const selIdx = Math.max(0, BUILTIN_TRACKS.findIndex((t) => t.id === this.selectedTrackId));
+    const selTrack = BUILTIN_TRACKS[selIdx] || BUILTIN_TRACKS[0];
     const selBoard = this.buildTrackLeaderboard(selTrack.id);
     const useSrvTrack = srv && srv.trackId === selTrack.id && srv.trackTop10.length > 0;
-    const displayRows = useSrvTrack
-      ? srv.trackTop10.map((r) => ({ ...r, tier: r.rank === 1 ? 'S+' : r.rank <= 3 ? 'S' : 'A' }))
-      : selBoard.rows;
     const displayMyRank = useSrvTrack ? srv.myTrackRank : selBoard.myRank;
     const totalBoard = this.buildTotalLeaderboard();
     const myServerTotalRank = srv ? srv.myTotalRank : totalBoard.myRank;
     const totalPlayersCount = srv ? srv.totalPlayers : 10;
-    const top3Html = displayRows
-      .slice(0, 3)
-      .map((r) => {
-        const medal = r.rank === 1 ? '🥇' : r.rank === 2 ? '🥈' : '🥉';
-        return `
-          <div class="nb-lr-chip ${r.isMe ? 'me' : ''}">
-            <div class="nb-lr-name">${medal} ${r.name}</div>
-            <div class="nb-lr-score">${r.score.toLocaleString()}</div>
-          </div>
-        `;
-      })
-      .join('');
     const myBestSel = Math.max(save.highScores[selTrack.id] || 0, useSrvTrack ? srv.myTrackScore : 0);
-    const nextAbove = displayMyRank > 1 ? displayRows[displayMyRank - 2] : null;
-    const gapText = nextAbove
-      ? `#${nextAbove.rank}위까지 +${Math.max(1, nextAbove.score - myBestSel).toLocaleString()}점`
-      : '👑 현재 1위 유지 중!';
 
     const freeGemSt = this.storage.getFreeGemStatus();
-    const freeGemText = freeGemSt.ok
-      ? `🎁 ${save.adFreePass ? '👑 VIP 즉시' : '선택형 광고'} 무료 젬 +${GAME_CONFIG.FREE_GEM_REWARD_AMOUNT} (오늘 ${freeGemSt.remainToday}/${GAME_CONFIG.FREE_GEM_DAILY_LIMIT}회)`
-      : freeGemSt.remainToday <= 0
-        ? `✅ 오늘 무료 젬 보상을 모두 받았습니다 (내일 초기화)`
-        : `⏳ 무료 젬 대기 중 (${Math.floor(freeGemSt.remainSec / 60)}분 ${freeGemSt.remainSec % 60}초 후 가능)`;
+    const freeGemLabel = freeGemSt.ok ? `🎁 +${GAME_CONFIG.FREE_GEM_REWARD_AMOUNT}💎` : '🎁 대기중';
 
     this.lobbyEl.innerHTML = `
-      <div>
+      <div style="display:flex;flex-direction:column;">
         <div class="nb-topbar">
           <div class="nb-brand-wrap">
             <div class="nb-brand">PULSE STAGE ${save.adFreePass ? '<span style="font-size:11px;color:#facc15;">👑VIP</span>' : ''}</div>
-            <div class="nb-sub">3-LANE RHYTHM · 🛡️${save.shields} ⚡${save.reviveTickets}</div>
+            <div class="nb-sub">🛡️${save.shields} · ⚡${save.reviveTickets}</div>
           </div>
           <div class="nb-pills">
-            <button class="nb-btn nb-pill" id="nb-pass-btn" style="border-color:rgba(250,204,21,0.55);color:#fde047;">🎟️ 패스</button>
+            <button class="nb-btn nb-pill" id="nb-pass-btn" style="border-color:rgba(250,204,21,0.65);color:#fde047;">🎟️ 패스</button>
             <button class="nb-btn nb-pill" id="nb-auth-btn">👤 ${profile.nickname.slice(0, 6)}</button>
-            <button class="nb-btn nb-pill" id="nb-gem-pill">💎 ${save.gems}</button>
+            <button class="nb-btn nb-pill" id="nb-gem-pill" style="border-color:rgba(34,211,238,0.55);color:#67e8f9;">💎 ${save.gems}</button>
             <button class="nb-btn nb-pill" id="nb-settings-btn">⚙️</button>
           </div>
         </div>
-        <div class="nb-tabs">
-          ${modeTabs
-            .map(
-              (m) =>
-                `<button class="nb-btn nb-tab ${this.selectedMode === m.id ? 'active' : ''}" data-mode="${m.id}">${m.label}</button>`
-            )
-            .join('')}
-        </div>
-        <div class="nb-server-banner" id="nb-server-rank-banner" style="border-color:${
+        <div class="nb-server-banner" id="nb-server-rank-banner" style="margin-top:6px;border-color:${
           (PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle) || PROFILE_TITLE_CATALOG[0]).borderCss
         };">
-          <span>🌐 ${srv ? '서버 실시간' : '로컬'} 내 순위: <strong style="color:#fde047;">전체 #${myServerTotalRank}위</strong> <span style="color:#94a3b8;">/ ${totalPlayersCount}명</span>${
+          <span>🌐 ${srv ? '실시간' : '로컬'} <strong style="color:#fde047;">#${myServerTotalRank}위</strong>/${totalPlayersCount}명${
             save.equippedTitle !== 'none'
               ? (() => {
                   const tSpec = PROFILE_TITLE_CATALOG.find((t) => t.id === save.equippedTitle);
@@ -617,50 +581,62 @@ export class MobileHudOverlay {
                 })()
               : ''
           }</span>
-          <span style="color:#38bdf8;">선택곡 #${displayMyRank}위 ▸</span>
+          <span style="color:#38bdf8;">곡 #${displayMyRank}위 ▸</span>
         </div>
-        <div class="nb-hero-stage">
-          <div style="display:flex;align-items:center;gap:10px;min-width:0;">
-            <div class="nb-hero-disc"><div class="nb-hero-disc-inner"></div></div>
-            <div style="min-width:0;">
-              <div style="font-size:13px;font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                <span class="nb-stage-tag">ST.${String(selTrack.stageNo).padStart(2, '0')}</span> ${selTrack.title}
-              </div>
-              <div style="font-size:10px;color:#e2e8f0;margin-top:2px;font-weight:700;">
-                ${selTrack.bpm} BPM · ${selTrack.speedMult.toFixed(2)}x · 최고 <strong style="color:#fde047;">${myBestSel.toLocaleString()}</strong>
-              </div>
-            </div>
-          </div>
-          <span class="nb-badge ${selTrack.difficulty}">${selTrack.difficulty}</span>
+        <div class="nb-tabs">
+          ${modeTabs
+            .map(
+              (m) =>
+                `<button class="nb-btn nb-tab ${this.selectedMode === m.id ? 'active' : ''}" data-mode="${m.id}">${m.label.replace(' 스테이지 투어', ' 투어').replace(' 1v1 고스트', ' 고스트').replace(' 무한 모드', ' 무한')}</button>`
+            )
+            .join('')}
         </div>
       </div>
 
-      <div class="nb-tracks">
-        ${tracksHtml}
-        <div class="nb-scroll-hint">▲ 총 ${BUILTIN_TRACKS.length}곡 · 아래로 내려갈수록 속도 & 난이도 상승 (EASY → INSANE)</div>
+      <div class="nb-arena-showcase">
+        <div class="nb-stage-stepper">
+          <button class="nb-btn nb-step-arrow" id="nb-prev-stage">◀</button>
+          <div class="nb-center-hero">
+            <div class="nb-hero-disc"><div class="nb-hero-disc-inner"></div></div>
+            <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:3px;">
+              <span class="nb-stage-tag">ST.${String(selTrack.stageNo).padStart(2, '0')} / 20</span>
+              <span class="nb-badge ${selTrack.difficulty}">${selTrack.difficulty}</span>
+            </div>
+            <div style="font-size:16px;font-weight:900;color:#ffffff;letter-spacing:0.4px;text-shadow:0 2px 10px rgba(0,0,0,0.65);">${selTrack.title}</div>
+            <div style="font-size:10.5px;color:#e2e8f0;margin-top:3px;font-weight:700;">
+              ${selTrack.bpm} BPM · ${selTrack.speedMult.toFixed(2)}x · 🏆 <strong style="color:#fde047;">${myBestSel.toLocaleString()}</strong>
+            </div>
+          </div>
+          <button class="nb-btn nb-step-arrow" id="nb-next-stage">▶</button>
+        </div>
       </div>
 
       <div>
-        <div class="nb-lobby-rank" id="nb-lobby-rank-card">
-          <div class="nb-lr-head">
-            <span>🏆 ST.${String(selTrack.stageNo).padStart(2, '0')} ${selTrack.title} 실시간 랭킹</span>
-            <span style="color:#38bdf8;font-size:10px;">전체 TOP 10 ▸</span>
-          </div>
-          <div class="nb-lr-list">${top3Html}</div>
-          <div class="nb-lr-me-bar">
-            <span>내 순위 <strong style="color:#facc15;">#${displayMyRank}위</strong> (${myBestSel.toLocaleString()}점)</span>
-            <span style="font-size:10px;color:#94a3b8;">${gapText}</span>
-          </div>
+        <div class="nb-carousel" id="nb-album-carousel">${carouselHtml}</div>
+        <button class="nb-btn nb-play-btn" id="nb-play-btn">▶ PLAY · ST.${String(selTrack.stageNo).padStart(2, '0')} 시작!</button>
+        <div class="nb-dock-row">
+          <button class="nb-btn nb-dock-btn" id="nb-skin-btn"><span style="font-size:15px;">🎛️</span><span>꾸미기</span></button>
+          <button class="nb-btn nb-dock-btn shop" id="nb-shop-btn"><span style="font-size:15px;">🛒</span><span>상점</span></button>
+          <button class="nb-btn nb-dock-btn" id="nb-rank-btn"><span style="font-size:15px;">🏆</span><span>랭킹</span></button>
+          <button class="nb-btn nb-dock-btn gem" id="nb-reward-btn" ${freeGemSt.ok ? '' : 'style="opacity:0.55;"'}><span style="font-size:15px;">🎁</span><span>${freeGemLabel.replace('🎁 ', '')}</span></button>
         </div>
-        <div class="nb-cta-row">
-          <button class="nb-btn nb-sec-btn" id="nb-skin-btn">🎛️ 꾸미기</button>
-          <button class="nb-btn nb-sec-btn nb-shop-btn" id="nb-shop-btn">🛒 상점</button>
-          <button class="nb-btn nb-sec-btn" id="nb-rank-btn">🏆 랭킹</button>
-          <button class="nb-btn nb-play-btn" id="nb-play-btn">▶ PLAY</button>
-        </div>
-        <button class="nb-btn nb-reward-strip" id="nb-reward-btn" ${freeGemSt.ok ? '' : 'style="opacity:0.55;"'}>${freeGemText}</button>
       </div>
     `;
+
+    // Smoothly center the currently selected album card in the horizontal carousel
+    const selCard = this.lobbyEl.querySelector<HTMLElement>('.nb-album-card.selected');
+    selCard?.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'nearest' });
+
+    this.lobbyEl.querySelector('#nb-prev-stage')!.addEventListener('click', () => {
+      const prev = BUILTIN_TRACKS[(selIdx - 1 + BUILTIN_TRACKS.length) % BUILTIN_TRACKS.length];
+      this.selectedTrackId = prev.id;
+      this.renderLobby(false);
+    });
+    this.lobbyEl.querySelector('#nb-next-stage')!.addEventListener('click', () => {
+      const next = BUILTIN_TRACKS[(selIdx + 1) % BUILTIN_TRACKS.length];
+      this.selectedTrackId = next.id;
+      this.renderLobby(false);
+    });
 
     this.lobbyEl.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -699,9 +675,6 @@ export class MobileHudOverlay {
       this.openModal('SETTINGS');
     });
     this.lobbyEl.querySelector('#nb-rank-btn')!.addEventListener('click', () => {
-      this.openModal('RANK');
-    });
-    this.lobbyEl.querySelector('#nb-lobby-rank-card')!.addEventListener('click', () => {
       this.openModal('RANK');
     });
     this.lobbyEl.querySelector('#nb-server-rank-banner')!.addEventListener('click', () => {

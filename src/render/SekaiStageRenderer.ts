@@ -1116,10 +1116,10 @@ export class SekaiStageRenderer {
         ctx.fill();
       }
 
-      // Touch-reactive lane press glow in each lane's signature color
+      // Touch-reactive lane press glow + Iconic Skyward Neon Light Pillar (광고 스타일 눌렀을 때 빛기둥 효과!)
       const held = !st.isLobby && st.heldLanes[lane];
       const flash = this.laneFlash[lane];
-      const strength = Math.max(held ? 0.26 : 0, flash * 0.38);
+      const strength = Math.max(held ? 0.34 : 0, flash * 0.55);
       if (strength > 0.01) {
         const rgb = laneRgba[lane];
         const pressGrad = ctx.createLinearGradient(0, pTop.y, 0, pBot.y);
@@ -1128,6 +1128,54 @@ export class SekaiStageRenderer {
         pressGrad.addColorStop(1, `rgba(${rgb}, ${strength.toFixed(3)})`);
         ctx.fillStyle = pressGrad;
         ctx.fill();
+
+        // Skyward Vertical Neon Light Pillar shooting straight up from the judgment line!
+        const jSpan = this.laneSpanAt(0, lane);
+        const pillarH = h * (0.48 + strength * 0.42);
+        const pillarW = (jSpan.x1 - jSpan.x0) * (0.78 + strength * 0.22);
+        const coreW = pillarW * 0.34;
+        const pTopY = Math.max(0, jSpan.y - pillarH);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 1. Wide volumetric outer neon light pillar
+        const outerPillar = ctx.createLinearGradient(0, jSpan.y, 0, pTopY);
+        outerPillar.addColorStop(0, `rgba(${rgb}, ${(Math.min(0.85, strength * 1.15)).toFixed(3)})`);
+        outerPillar.addColorStop(0.35, `rgba(${rgb}, ${(strength * 0.52).toFixed(3)})`);
+        outerPillar.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = outerPillar;
+        ctx.beginPath();
+        ctx.moveTo(jSpan.cx - pillarW * 0.5, jSpan.y + 6);
+        ctx.lineTo(jSpan.cx + pillarW * 0.5, jSpan.y + 6);
+        ctx.lineTo(jSpan.cx + pillarW * 0.32, pTopY);
+        ctx.lineTo(jSpan.cx - pillarW * 0.32, pTopY);
+        ctx.closePath();
+        ctx.fill();
+
+        // 2. White-hot luminous core shaft rising from the struck pad
+        const corePillar = ctx.createLinearGradient(0, jSpan.y, 0, pTopY + pillarH * 0.22);
+        corePillar.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.95, strength * 1.35)).toFixed(3)})`);
+        corePillar.addColorStop(0.3, `rgba(${rgb}, ${(strength * 0.72).toFixed(3)})`);
+        corePillar.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = corePillar;
+        ctx.beginPath();
+        ctx.moveTo(jSpan.cx - coreW * 0.5, jSpan.y + 4);
+        ctx.lineTo(jSpan.cx + coreW * 0.5, jSpan.y + 4);
+        ctx.lineTo(jSpan.cx + coreW * 0.16, pTopY + pillarH * 0.22);
+        ctx.lineTo(jSpan.cx - coreW * 0.16, pTopY + pillarH * 0.22);
+        ctx.closePath();
+        ctx.fill();
+
+        // 3. Intense radiant flare pool at the base of the light pillar
+        const baseFlare = ctx.createRadialGradient(jSpan.cx, jSpan.y, 2, jSpan.cx, jSpan.y, pillarW * 0.65);
+        baseFlare.addColorStop(0, `rgba(255, 255, 255, ${(Math.min(0.95, strength * 1.2)).toFixed(3)})`);
+        baseFlare.addColorStop(0.45, `rgba(${rgb}, ${(strength * 0.75).toFixed(3)})`);
+        baseFlare.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = baseFlare;
+        ctx.fillRect(jSpan.cx - pillarW * 0.65, jSpan.y - pillarW * 0.4, pillarW * 1.3, pillarW * 0.75);
+
+        ctx.restore();
       }
     }
 
