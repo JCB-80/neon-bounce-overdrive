@@ -189,6 +189,12 @@ class NeonBounceSekaiApp {
   }
 
   private async startBuiltinRun(trackId: string, mode: GameModeId): Promise<void> {
+    const tracks = this.stageTour.getBuiltinTracks();
+    const targetTrack = tracks.find((t) => t.id === trackId) || tracks[0];
+    if (!this.storage.isStageUnlocked(targetTrack.stageNo)) {
+      this.hud.renderLobby(false);
+      return;
+    }
     const ctx = this.clock.ensureContext();
     const loaded = await this.stageTour.loadBuiltinStage(ctx, trackId);
     const notes = generateSekaiChartFromAudio(
@@ -415,6 +421,9 @@ class NeonBounceSekaiApp {
 
     const trackId = this.activeStage?.track.id ?? 'st01_funky_overdrive';
     if (this.activeStage) {
+      if (cleared && this.activeStage.track.stageNo > 0) {
+        this.storage.markStageCleared(this.activeStage.track.stageNo);
+      }
       this.storage.recordTrackResult(trackId, this.score, []);
       const prof = this.auth.getProfile();
       void this.serverRank.submitScore(trackId, prof.userId, prof.nickname, this.score);

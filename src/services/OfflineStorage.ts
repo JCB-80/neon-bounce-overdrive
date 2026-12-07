@@ -42,6 +42,7 @@ export interface PlayerSaveData {
   swipeSensitivity: number;
   noteSpeed: number;
   highScores: Record<string, number>;
+  clearedStages: number[];
   bestGhosts: Record<string, GhostSample[]>;
 }
 
@@ -99,6 +100,7 @@ export class OfflineStorage {
               : GAME_CONFIG.DEFAULT_SWIPE_SENSITIVITY,
           noteSpeed: typeof parsed.noteSpeed === 'number' ? parsed.noteSpeed : 9.5,
           highScores: parsed.highScores || {},
+          clearedStages: Array.isArray(parsed.clearedStages) ? parsed.clearedStages : [],
           bestGhosts: parsed.bestGhosts || {},
         };
       }
@@ -106,7 +108,7 @@ export class OfflineStorage {
       // ignore corrupt storage
     }
     return {
-      gems: 120,
+      gems: 0,
       adFreePass: false,
       seasonPassPremium: false,
       seasonXp: 0,
@@ -137,6 +139,7 @@ export class OfflineStorage {
       swipeSensitivity: GAME_CONFIG.DEFAULT_SWIPE_SENSITIVITY,
       noteSpeed: 9.5,
       highScores: {},
+      clearedStages: [],
       bestGhosts: {},
     };
   }
@@ -446,6 +449,28 @@ export class OfflineStorage {
   setNoteSpeed(v: number): void {
     this.data.noteSpeed = Math.max(6.0, Math.min(12.0, v));
     this.persist();
+  }
+
+  markStageCleared(stageNo: number): void {
+    if (stageNo <= 0) return;
+    if (!this.data.clearedStages.includes(stageNo)) {
+      this.data.clearedStages.push(stageNo);
+      this.data.clearedStages.sort((a, b) => a - b);
+      this.persist();
+    }
+  }
+
+  getMaxUnlockedStage(): number {
+    let unlocked = 1;
+    while (this.data.clearedStages.includes(unlocked) && unlocked < 20) {
+      unlocked++;
+    }
+    return unlocked;
+  }
+
+  isStageUnlocked(stageNo: number): boolean {
+    if (stageNo <= 1) return true;
+    return stageNo <= this.getMaxUnlockedStage();
   }
 
   recordTrackResult(trackId: string, score: number, ghost: GhostSample[]): boolean {

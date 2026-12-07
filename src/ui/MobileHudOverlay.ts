@@ -80,6 +80,7 @@ export class MobileHudOverlay {
   private judgeTimer = 0;
 
   private lobbyEl!: HTMLDivElement;
+  private loginEl!: HTMLDivElement;
   private ingameEl!: HTMLDivElement;
   private modalEl!: HTMLDivElement;
   private reviveEl!: HTMLDivElement;
@@ -113,7 +114,11 @@ export class MobileHudOverlay {
     this.buildDom();
     this.bindBus();
     this.renderLobby();
-    void this.syncServerRank();
+    if (!this.auth.hasCompletedLogin()) {
+      this.renderLoginGate();
+    } else {
+      void this.syncServerRank();
+    }
   }
 
   private async syncServerRank(): Promise<void> {
@@ -364,6 +369,11 @@ export class MobileHudOverlay {
     this.modalEl.className = 'nb-layer nb-modal-bg nb-hidden';
     this.root.appendChild(this.modalEl);
 
+    this.loginEl = document.createElement('div');
+    this.loginEl.className = 'nb-layer nb-modal-bg nb-hidden';
+    this.loginEl.style.cssText = 'z-index:60;background:radial-gradient(circle at 50% 24%, rgba(30,41,92,0.92), rgba(4,7,20,0.97));backdrop-filter:blur(18px);';
+    this.root.appendChild(this.loginEl);
+
     this.reviveEl = document.createElement('div');
     this.reviveEl.className = 'nb-layer nb-modal-bg nb-revive-prompt nb-hidden';
     this.root.appendChild(this.reviveEl);
@@ -583,24 +593,32 @@ export class MobileHudOverlay {
 
     const carouselHtml = BUILTIN_TRACKS.map((t: TrackSpec) => {
       const best = save.highScores[t.id] || 0;
+      const unlocked = this.storage.isStageUnlocked(t.stageNo);
       const sel = t.id === this.selectedTrackId ? 'selected' : '';
       const stg = String(t.stageNo).padStart(2, '0');
+      const prevStg = String(Math.max(1, t.stageNo - 1)).padStart(2, '0');
       const tierIdx = t.stageNo >= 16 ? 3 : t.stageNo >= 11 ? 2 : t.stageNo >= 6 ? 1 : 0;
       const tourneyBadge = t.id === WEEKLY_TOURNAMENT_TRACK_ID ? ' 🏆' : '';
       return `
-        <button class="nb-btn nb-album-card tier-${tierIdx} ${sel}" data-track="${t.id}">
+        <button class="nb-btn nb-album-card tier-${tierIdx} ${sel}" data-track="${t.id}" style="${unlocked ? '' : 'opacity:0.52;filter:saturate(0.45);'}">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px;">
-            <span class="nb-stage-tag">ST.${stg}${tourneyBadge}</span>
-            <span class="nb-badge ${t.difficulty}">${t.difficulty}</span>
+            <span class="nb-stage-tag">${unlocked ? '' : '🔒 '}ST.${stg}${tourneyBadge}</span>
+            <span class="nb-badge ${t.difficulty}">${unlocked ? t.difficulty : 'LOCKED'}</span>
           </div>
           <div style="font-size:12px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.title}</div>
-          <div style="font-size:9.5px;color:#e2e8f0;margin-top:3px;opacity:0.88;">${t.bpm} BPM · ${best > 0 ? best.toLocaleString() : 'NEW'}</div>
+          <div style="font-size:9.5px;color:#e2e8f0;margin-top:3px;opacity:0.88;">${
+            unlocked
+              ? `${t.bpm} BPM · ${best > 0 ? best.toLocaleString() : 'NEW'}`
+              : pick(`🔒 ST.${prevStg} 클리어 시 해금`, `🔒 Clear ST.${prevStg}`, `🔒 ST.${prevStg}クリアで解放`)
+          }</div>
         </button>
       `;
     }).join('');
 
     const selIdx = Math.max(0, BUILTIN_TRACKS.findIndex((t) => t.id === this.selectedTrackId));
     const selTrack = BUILTIN_TRACKS[selIdx] || BUILTIN_TRACKS[0];
+    const selUnlocked = this.storage.isStageUnlocked(selTrack.stageNo);
+    const selPrevStg = String(Math.max(1, selTrack.stageNo - 1)).padStart(2, '0');
     const selBoard = this.buildTrackLeaderboard(selTrack.id);
     const useSrvTrack = srv && srv.trackId === selTrack.id && srv.trackTop10.length > 0;
     const displayMyRank = useSrvTrack ? srv.myTrackRank : selBoard.myRank;
@@ -673,8 +691,8 @@ export class MobileHudOverlay {
           <div class="nb-center-hero">
             <div class="nb-hero-disc"><div class="nb-hero-disc-inner"></div></div>
             <div style="display:flex;justify-content:center;align-items:center;gap:6px;margin-bottom:3px;">
-              <span class="nb-stage-tag">ST.${String(selTrack.stageNo).padStart(2, '0')} / 20</span>
-              <span class="nb-badge ${selTrack.difficulty}">${selTrack.difficulty}</span>
+              <span class="nb-stage-tag">${selUnlocked ? '' : '🔒 '}ST.${String(selTrack.stageNo).padStart(2, '0')} / 20</span>
+              <span class="nb-badge ${selTrack.difficulty}">${selUnlocked ? selTrack.difficulty : 'LOCKED'}</span>
             </div>
             <div style="font-size:16px;font-weight:900;color:#ffffff;letter-spacing:0.4px;text-shadow:0 2px 10px rgba(0,0,0,0.65);">${selTrack.title}</div>
             <div style="font-size:10.5px;color:#e2e8f0;margin-top:3px;font-weight:700;">
@@ -687,7 +705,11 @@ export class MobileHudOverlay {
 
       <div>
         <div class="nb-carousel" id="nb-album-carousel">${carouselHtml}</div>
-        <button class="nb-btn nb-play-btn" id="nb-play-btn">▶ PLAY · ST.${String(selTrack.stageNo).padStart(2, '0')} ${pick('시작!', 'START!', 'スタート！')}</button>
+        <button class="nb-btn nb-play-btn" id="nb-play-btn" style="${selUnlocked ? '' : 'background:linear-gradient(135deg,#334155,#1e293b);color:#cbd5e1;box-shadow:none;'}">${
+          selUnlocked
+            ? `▶ PLAY · ST.${String(selTrack.stageNo).padStart(2, '0')} ${pick('시작!', 'START!', 'スタート！')}`
+            : pick(`🔒 ST.${selPrevStg} 클리어 후 해금`, `🔒 Clear ST.${selPrevStg} to Unlock`, `🔒 ST.${selPrevStg}クリアで解放`)
+        }</button>
         <div class="nb-dock-row">
           <button class="nb-btn nb-dock-btn" id="nb-skin-btn"><span style="font-size:15px;">🎛️</span><span>${pick('꾸미기', 'Style', 'カスタム')}</span></button>
           <button class="nb-btn nb-dock-btn shop" id="nb-shop-btn"><span style="font-size:15px;">🛒</span><span>${pick('상점', 'Shop', 'ショップ')}</span></button>
@@ -742,6 +764,13 @@ export class MobileHudOverlay {
     });
 
     this.lobbyEl.querySelector('#nb-play-btn')!.addEventListener('click', () => {
+      if (!selUnlocked) {
+        const maxStage = this.storage.getMaxUnlockedStage();
+        const unlockTrack = BUILTIN_TRACKS.find((t) => t.stageNo === maxStage) || BUILTIN_TRACKS[0];
+        this.selectedTrackId = unlockTrack.id;
+        this.renderLobby(false);
+        return;
+      }
       this.cb.onStartPlay(this.selectedTrackId, this.selectedMode);
     });
     this.lobbyEl.querySelector('#nb-pass-btn')!.addEventListener('click', () => {
@@ -1394,34 +1423,102 @@ export class MobileHudOverlay {
     this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
   }
 
+  private renderLoginGate(): void {
+    window.AndroidAds?.setBannerVisible?.(false);
+    this.loginEl.classList.remove('nb-hidden');
+    this.loginEl.innerHTML = `
+      <div class="nb-glass nb-card" style="max-width:360px;width:90%;padding:26px 20px;gap:12px;text-align:center;border:1.5px solid rgba(56,189,248,0.45);box-shadow:0 16px 48px rgba(0,0,0,0.65);">
+        <div style="font-size:30px;font-weight:900;font-style:italic;letter-spacing:1.2px;background:linear-gradient(90deg,#38bdf8,#f472b6,#facc15);-webkit-background-clip:text;-webkit-text-fill-color:transparent;">PULSELANE</div>
+        <div style="font-size:12px;color:#cbd5e1;line-height:1.5;word-break:keep-all;">
+          ${pick(
+            '기기에 등록된 계정으로 아이디·비밀번호 입력 없이<br/>원터치 로그인하고 실시간 글로벌 랭킹에 도전하세요!',
+            '1-tap sign in with your device account — no password needed.<br/>Compete on the live global leaderboard!',
+            '端末のアカウントでID・パスワード不要のワンタップログイン。<br/>リアルタイム世界ランキングに挑戦しよう！'
+          )}
+        </div>
+        <div id="nb-login-status" style="font-size:11px;color:#67e8f9;min-height:16px;"></div>
+        <button class="nb-btn" data-first-login="GOOGLE" style="padding:14px;border-radius:14px;font-weight:900;font-size:14px;background:#ffffff;color:#0f172a;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 14px rgba(255,255,255,0.18);">
+          <span style="font-weight:900;color:#4285F4;font-size:16px;">G</span>
+          <span>${pick('Google로 원터치 로그인', 'Continue with Google', 'Googleでログイン')}</span>
+        </button>
+        <button class="nb-btn" data-first-login="KAKAO" style="padding:14px;border-radius:14px;font-weight:900;font-size:14px;background:#FEE500;color:#191919;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 14px rgba(254,229,0,0.22);">
+          <span>💬</span>
+          <span>${pick('카카오로 원터치 로그인', 'Continue with Kakao', 'Kakaoでログイン')}</span>
+        </button>
+        <button class="nb-btn" data-first-login="APPLE" style="padding:14px;border-radius:14px;font-weight:900;font-size:14px;background:#0f172a;color:#ffffff;border:1px solid rgba(255,255,255,0.28);display:flex;align-items:center;justify-content:center;gap:8px;">
+          <span style="font-size:16px;"></span>
+          <span>${pick('Apple로 원터치 로그인', 'Continue with Apple', 'Appleでログイン')}</span>
+        </button>
+        <button class="nb-btn" id="nb-login-guest" style="margin-top:4px;padding:10px;border-radius:10px;background:transparent;color:#94a3b8;font-size:12px;font-weight:700;text-decoration:underline;">
+          ${pick('게스트로 먼저 시작하기', 'Continue as Guest', 'ゲストで始める')}
+        </button>
+      </div>
+    `;
+
+    const statusEl = this.loginEl.querySelector<HTMLElement>('#nb-login-status')!;
+    this.loginEl.querySelectorAll<HTMLButtonElement>('[data-first-login]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const prov = btn.dataset.firstLogin as Exclude<SocialProvider, 'GUEST'>;
+        statusEl.textContent = pick('기기 계정 확인 중...', 'Connecting device account...', 'アカウント確認中...');
+        const prof = await this.auth.signInWithProvider(prov);
+        if (prof) {
+          this.loginEl.classList.add('nb-hidden');
+          this.renderLobby(true);
+          void this.syncServerRank();
+        } else {
+          statusEl.textContent = pick('계정 선택이 취소되었습니다. 다시 선택해 주세요.', 'Sign-in cancelled. Please try again.', 'キャンセルされました。もう一度お試しください。');
+        }
+      });
+    });
+
+    this.loginEl.querySelector('#nb-login-guest')!.addEventListener('click', () => {
+      this.auth.continueAsGuest();
+      this.loginEl.classList.add('nb-hidden');
+      this.renderLobby(true);
+      void this.syncServerRank();
+    });
+  }
+
   private renderAuthModal(): void {
     const profile = this.auth.getProfile();
-    const providers: Array<{ id: Exclude<SocialProvider, 'GUEST'>; label: string; bg: string; color: string }> = [
-      { id: 'GOOGLE', label: pick('Google로 1초 연동', 'Continue with Google', 'Googleで連携'), bg: '#ffffff', color: '#0f172a' },
-      { id: 'APPLE', label: pick('Apple로 1초 연동', 'Continue with Apple', 'Appleで連携'), bg: '#111827', color: '#ffffff' },
-      { id: 'KAKAO', label: pick('카카오로 1초 연동', 'Continue with Kakao', 'Kakaoで連携'), bg: '#FEE500', color: '#191919' },
-      { id: 'NAVER', label: pick('네이버로 1초 연동', 'Continue with Naver', 'Naverで連携'), bg: '#03C75A', color: '#ffffff' },
+    const providers: Array<{ id: Exclude<SocialProvider, 'GUEST'>; label: string; bg: string; color: string; border?: string }> = [
+      { id: 'GOOGLE', label: pick('G  Google로 원터치 로그인', 'G  Continue with Google', 'G  Googleでログイン'), bg: '#ffffff', color: '#0f172a' },
+      { id: 'KAKAO', label: pick('💬  카카오로 원터치 로그인', '💬  Continue with Kakao', '💬  Kakaoでログイン'), bg: '#FEE500', color: '#191919' },
+      { id: 'APPLE', label: pick('  Apple로 원터치 로그인', '  Continue with Apple', '  Appleでログイン'), bg: '#0f172a', color: '#ffffff', border: '1px solid rgba(255,255,255,0.28)' },
     ];
     this.modalEl.innerHTML = `
       <div class="nb-glass nb-card">
-        <h3>👤 ${pick('간편 계정 연동', 'Account Backup', 'アカウント連携')}</h3>
-        <div style="font-size:12px;color:#94a3b8;">
-          ${pick('현재', 'Current', '現在')}: <strong style="color:#38bdf8;">${profile.nickname}</strong> (${profile.provider})<br/>
-          ${pick('비밀번호 입력 없이 게스트 즉시 플레이 및 소셜 1탭 백업을 지원합니다.', 'Instant guest play & 1-tap cloud profile backup.', 'パスワード不要のゲストプレイ＆1タップ連携に対応。')}
+        <h3>👤 ${pick('계정 및 랭킹 닉네임', 'Account & Ranking Profile', 'アカウント＆ランキング名')}</h3>
+        <div style="font-size:12px;color:#94a3b8;line-height:1.45;">
+          ${pick('현재 로그인', 'Signed in', '現在')}: <strong style="color:#38bdf8;">${profile.nickname}</strong> (${profile.provider})<br/>
+          ${pick('로그인한 계정과 닉네임이 실시간 서버 랭킹에 바로 반영됩니다.', 'Your linked account & nickname are used on the live global leaderboard.', '連携アカウントとニックネームがリアルタイムランキングに反映されます。')}
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="nb-nick-input" type="text" maxlength="16" value="${profile.nickname.replace(/"/g, '&quot;')}" placeholder="${pick('랭킹 닉네임 입력', 'Ranking nickname', 'ニックネーム')}" style="flex:1;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.4);background:rgba(15,23,42,0.9);color:#f8fafc;font-size:13px;font-weight:700;outline:none;pointer-events:auto;" />
+          <button class="nb-btn" id="nb-nick-save" style="padding:10px 14px;border-radius:10px;background:#0284c7;color:#fff;font-weight:800;font-size:12px;">${pick('저장', 'Save', '保存')}</button>
         </div>
         ${providers
           .map(
             (p) =>
-              `<button class="nb-btn" data-prov="${p.id}" style="padding:12px;border-radius:12px;font-weight:800;font-size:13px;background:${p.bg};color:${p.color};">${p.label}</button>`
+              `<button class="nb-btn" data-prov="${p.id}" style="padding:12px;border-radius:12px;font-weight:800;font-size:13px;background:${p.bg};color:${p.color};${p.border ? `border:${p.border};` : ''}">${p.label}</button>`
           )
           .join('')}
         <button class="nb-btn nb-sec-btn" id="nb-modal-close">${pick('닫기', 'Close', '閉じる')}</button>
       </div>
     `;
+    this.modalEl.querySelector('#nb-nick-save')!.addEventListener('click', () => {
+      const inp = this.modalEl.querySelector<HTMLInputElement>('#nb-nick-input')!;
+      this.auth.updateNickname(inp.value);
+      this.closeModal();
+      void this.syncServerRank();
+    });
     this.modalEl.querySelectorAll<HTMLButtonElement>('[data-prov]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        this.auth.linkSocial(btn.dataset.prov as Exclude<SocialProvider, 'GUEST'>);
-        this.closeModal();
+      btn.addEventListener('click', async () => {
+        const prof = await this.auth.signInWithProvider(btn.dataset.prov as Exclude<SocialProvider, 'GUEST'>);
+        if (prof) {
+          this.closeModal();
+          void this.syncServerRank();
+        }
       });
     });
     this.modalEl.querySelector('#nb-modal-close')!.addEventListener('click', () => this.closeModal());
