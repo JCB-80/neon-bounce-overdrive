@@ -244,6 +244,7 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
             .enablePendingPurchases(
                 PendingPurchasesParams.newBuilder().enableOneTimeProducts().build()
             )
+            .enableAutoServiceReconnection()
             .build();
 
         billingClient.startConnection(new BillingClientStateListener() {
@@ -275,7 +276,8 @@ public class MainActivity extends AppCompatActivity implements PurchasesUpdatedL
         QueryProductDetailsParams params = QueryProductDetailsParams.newBuilder()
             .setProductList(productList)
             .build();
-        billingClient.queryProductDetailsAsync(params, (result, detailsList) -> {
+        billingClient.queryProductDetailsAsync(params, (result, queryResult) -> {
+            List<ProductDetails> detailsList = queryResult != null ? queryResult.getProductDetailsList() : null;
             if (result.getResponseCode() == BillingClient.BillingResponseCode.OK && detailsList != null) {
                 synchronized (livePlayProducts) {
                     livePlayProducts.clear();

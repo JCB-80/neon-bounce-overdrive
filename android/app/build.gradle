@@ -4,14 +4,14 @@ plugins {
 
 android {
     namespace 'com.haman.neonbounce'
-    compileSdk 35
+    compileSdk 36
 
     defaultConfig {
         applicationId 'com.haman.pulselane'
         minSdk 24
-        targetSdk 35
-        versionCode 252
-        versionName '2.5.2'
+        targetSdk 36
+        versionCode 253
+        versionName '2.5.3'
     }
 
     signingConfigs {
@@ -68,6 +68,6 @@ dependencies {
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.webkit:webkit:1.12.1'
-    implementation 'com.android.billingclient:billing:7.1.1'
+    implementation 'com.android.billingclient:billing:8.0.0'
     implementation 'com.google.android.gms:play-services-ads:23.6.0'
 }
