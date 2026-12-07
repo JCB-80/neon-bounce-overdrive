@@ -18,6 +18,8 @@ export interface ServerRankSnapshot {
   totalTop10: ServerRankRow[];
 }
 
+const LIVE_RANK_API_URL = 'https://programs.hamankorea.me/pulselane/api/leaderboard';
+
 export class ServerRankClient {
   private lastSnapshot: ServerRankSnapshot | null = null;
 
@@ -28,7 +30,7 @@ export class ServerRankClient {
   async fetchRank(trackId: string, userId: string, nickname: string): Promise<ServerRankSnapshot | null> {
     try {
       const params = new URLSearchParams({ trackId, userId, nickname });
-      const resp = await fetch(`/api/leaderboard?${params.toString()}`, { cache: 'no-store' });
+      const resp = await fetch(`${LIVE_RANK_API_URL}?${params.toString()}`, { cache: 'no-store' });
       if (!resp.ok) return null;
       const data = (await resp.json()) as ServerRankSnapshot & { ok?: boolean };
       if (!data.ok) return null;
@@ -41,7 +43,7 @@ export class ServerRankClient {
 
   async submitScore(trackId: string, userId: string, nickname: string, score: number): Promise<void> {
     try {
-      await fetch('/api/leaderboard', {
+      await fetch(LIVE_RANK_API_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ trackId, userId, nickname, score }),
