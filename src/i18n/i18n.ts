@@ -23,6 +23,7 @@ export function fmtPrice(krwLabel: string): string {
   if (LANG === 'ko') return krwLabel;
   const map: Record<string, [string, string]> = {
     '₩1,200': ['$0.99', '¥150'],
+    '₩2,500': ['$1.89', '¥300'],
     '₩2,900': ['$1.99', '¥320'],
     '₩3,900': ['$2.99', '¥480'],
     '₩5,900': ['$4.99', '¥700'],
@@ -97,8 +98,8 @@ const TITLE_I18N: Record<string, { en: [string, string]; ja: [string, string] }>
 
 const IAP_I18N: Record<string, { en: [string, string, string?]; ja: [string, string, string?] }> = {
   nb_remove_ads_forever: {
-    en: ['🚫 Remove Ads Forever', 'Skip all banner & reward ads · +100💎 bonus', 'STARTER'],
-    ja: ['🚫 広告完全削除パス', 'バナー＆リワード広告を永久非表示・+100💎', 'おすすめ'],
+    en: ['🚫 Remove Banner Ads (Forever)', 'Permanently remove all banner & reward ads · +100💎', 'STARTER'],
+    ja: ['🚫 バナー広告削除 (永久)', 'バナー＆リワード広告を永久非表示・+100💎', 'おすすめ'],
   },
   nb_concert_stage_pack: {
     en: ['🔊 Concert Stage Pack', 'Permanent Woofers + Spotlights + LED Pillars + 200💎', 'POPULAR'],

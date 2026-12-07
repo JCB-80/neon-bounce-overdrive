@@ -678,9 +678,9 @@ export const BALL_SKINS: readonly SkinSpec[] = [
 export const IAP_PRODUCTS: readonly IapProductSpec[] = [
   {
     sku: 'nb_remove_ads_forever',
-    title: '🚫 광고 제거 패스 (영구)',
-    desc: '모든 리워드 광고 즉시 스킵 · +100💎 즉시 지급',
-    priceLabel: '₩2,900',
+    title: '🚫 배너 광고 제거 (영구)',
+    desc: '모든 배너·리워드 광고 영구 제거 · +100💎 즉시 지급',
+    priceLabel: '₩2,500',
     kind: 'REMOVE_ADS',
     gems: 100,
     badge: '입문 추천',
